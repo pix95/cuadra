@@ -4127,3 +4127,19 @@ button.recibo-ok:active {
   white-space: normal;
   line-height: 1.25;
 }
+
+/* Análisis: % de cada categoría frente a su presupuesto */
+.categoria-fila span small {
+  color: var(--texto-3);
+  font-weight: 500;
+  font-size: 13.5px;
+}
+.categoria-pct.cerca {
+  color: var(--ambar);
+}
+.categoria-pct.pasado {
+  color: var(--mal);
+}
+.categoria-pct.completo {
+  color: var(--lima);
+}

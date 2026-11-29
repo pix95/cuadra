@@ -319,6 +319,29 @@ export function moverPeriodo(tipo, ancla, delta) {
 
 export const diasEntre = (a, b) => Math.round((fechaDe(b) - fechaDe(a)) / 864e5);
 
+// Lo que el presupuesto da a cada categoría en un periodo:
+// - Partidas mensuales: su importe al mes (×12 en el año, la parte de 7 días en la semana).
+// - Recibos no mensuales: lo que toca pagar en el periodo (los cobros de su
+//   calendario). Si no tienen calendario, cuentan cuando hay un gasto suyo.
+// - Las partidas archivadas solo cuentan si tienen gastos en el periodo.
+export function presupuestoCategorias(db, tipo, inicio, fin, movs = []) {
+  const conGasto = new Set(movs.map((m) => m.partidaId));
+  const meses = [];
+  for (let m = inicio.slice(0, 7); m <= fin.slice(0, 7); m = moverMes(m, 1)) meses.push(m);
+  const out = new Map();
+  for (const p of db.partidas) {
+    if (!p.activa && !conGasto.has(p.id)) continue;
+    let v = 0;
+    if (esMensual(p)) v = tipo === "año" ? p.importe * 12 : tipo === "semana" ? (p.importe * 12 * 7) / 365 : p.importe;
+    else if (tieneCalendario(p)) {
+      // En la semana, solo si se ha pagado en ella (el cobro cae un día concreto)
+      if (tipo !== "semana" || conGasto.has(p.id)) v = sum(meses.filter((m) => cobraEnMes(p, m)), (m) => importeCobro(p, m));
+    } else if (conGasto.has(p.id)) v = tipo === "año" ? anual(p) : p.importe;
+    if (v) out.set(p.categoria, (out.get(p.categoria) || 0) + v);
+  }
+  return out;
+}
+
 // Gastos de un periodo, comparados con el anterior y con el presupuesto
 export function analisisPeriodo(db, tipo, ancla, hoy = hoyISO()) {
   // Con la nómina del mes que viene ya ingresada, ese mes ya ha empezado
@@ -379,8 +402,15 @@ export function analisisPeriodo(db, tipo, ancla, hoy = hoyISO()) {
     x.n++;
     cats.set(c, x);
   }
+  // Cada categoría frente a lo que le da el presupuesto en el periodo. Se
+  // calcula con las partidas de ahora: si cambias el presupuesto, se adapta.
+  const presCat = presupuestoCategorias(db, tipo, inicio, fin, movs);
   const categorias = [...cats.values()]
-    .map((c) => ({ ...c, total: r2(c.total), pct: total > 0 ? (c.total / total) * 100 : 0 }))
+    .map((c) => {
+      const pres = r2(presCat.get(c.categoria) || 0);
+      const t = r2(c.total);
+      return { ...c, total: t, presupuesto: pres, pct: pres > 0 ? (t / pres) * 100 : null, estado: estadoDe(t, pres), parte: total > 0 ? (t / total) * 100 : 0 };
+    })
     .filter((c) => Math.abs(c.total) >= 0.005)
     .sort((a, b) => b.total - a.total);
 

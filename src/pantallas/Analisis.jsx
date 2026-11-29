@@ -140,11 +140,15 @@ export default function Analisis() {
                 <div className="categoria-cuerpo">
                   <div className="categoria-fila">
                     <b>
-                      {c.categoria} <small>{Math.round(c.pct)}%</small>
+                      {c.categoria} {c.pct != null && <small className={`categoria-pct ${c.estado}`}>{Math.round(c.pct)}%</small>}
                     </b>
-                    <span>{eur(c.total)}</span>
+                    <span>
+                      {eur(c.total)}
+                      <small>{c.presupuesto > 0 ? ` / ${eur(c.presupuesto, { corto: true })}` : " · sin presupuesto"}</small>
+                    </span>
                   </div>
-                  <Barra pct={c.pct} color={colorCategoria(c.categoria)} />
+                  {/* Hasta el 85 %, el color de la categoría; luego ámbar y rojo si te pasas */}
+                  <Barra pct={porcentaje(c.total, c.presupuesto)} estado={c.estado === "ok" ? "ok" : c.estado} color={c.estado === "ok" ? colorCategoria(c.categoria) : undefined} />
                 </div>
               </div>
             ))}

@@ -347,3 +347,50 @@ test("meses concretos: cada mes con su importe (matrícula y cuotas en meses sue
   assert.deepEqual(calendarioCobros(db, "2030-12", 12).map((c) => [c.mes, c.importe]), [["2031-03", 25], ["2031-05", 40], ["2031-07", 40], ["2031-11", 40]]);
   assert.equal(aportacionHucha(db, "2030-12").sinFecha, 0, "la hucha sabe cuándo cobra");
 });
+
+// ---------- Análisis: cada categoría frente a su presupuesto ----------
+test("por categorías: el % es lo gastado frente al presupuesto de la categoría, no la parte del total", () => {
+  const comida = partida({ nombre: "Comida", categoria: "Alimentación", importe: 200 });
+  const cena = partida({ nombre: "Cenas", categoria: "Alimentación", importe: 50 });
+  const luz = partida({ nombre: "Luz", categoria: "Suministros", importe: 60, recibo: true });
+  const agua = partida({ nombre: "Agua", categoria: "Suministros", importe: 45, frecuencia: "Trimestral", cobroAncla: "2030-03" });
+  const db = base({
+    partidas: [comida, cena, luz, agua],
+    movimientos: [
+      mov({ partidaId: comida.id, fecha: "2030-03-05", importe: 100 }),
+      mov({ partidaId: luz.id, fecha: "2030-03-06", importe: 30 }),
+      mov({ partidaId: agua.id, fecha: "2030-03-07", importe: 45 }),
+    ],
+  });
+  const cat = (a, c) => a.categorias.find((x) => x.categoria === c);
+  const mar = analisisPeriodo(db, "mes", "2030-03-01", "2030-03-31");
+  // Alimentación: 100 de 250 (Comida + Cenas) = 40 %, aunque sea el 57 % de todo lo gastado
+  assert.equal(cat(mar, "Alimentación").presupuesto, 250);
+  assert.equal(cat(mar, "Alimentación").pct, 40);
+  assert.equal(Math.round(cat(mar, "Alimentación").parte), 57);
+  // Suministros: la luz (60) más el agua, que se cobra este mes (45)
+  assert.equal(cat(mar, "Suministros").presupuesto, 105);
+  assert.equal(cat(mar, "Suministros").total, 75);
+  // En el año: 12 meses de las mensuales y los 4 cobros del agua
+  const año = analisisPeriodo(db, "año", "2030-03-01", "2030-03-31");
+  assert.equal(cat(año, "Alimentación").presupuesto, 3000);
+  assert.equal(cat(año, "Suministros").presupuesto, 60 * 12 + 45 * 4);
+});
+
+test("por categorías: se adapta al cambiar el presupuesto o añadir una partida", () => {
+  const comida = partida({ nombre: "Comida", categoria: "Alimentación", importe: 200 });
+  const db = base({ partidas: [comida], movimientos: [mov({ partidaId: comida.id, fecha: "2030-03-05", importe: 100 })] });
+  const pct = () => analisisPeriodo(db, "mes", "2030-03-01", "2030-03-31").categorias[0].pct;
+  assert.equal(pct(), 50);
+  comida.importe = 400;
+  assert.equal(pct(), 25);
+  db.partidas.push(partida({ nombre: "Cenas", categoria: "Alimentación", importe: 100 }));
+  assert.equal(pct(), 20);
+  // Una partida archivada sin gastos ya no cuenta
+  db.partidas[1].activa = false;
+  assert.equal(pct(), 25);
+  // Un gasto sin partida no tiene presupuesto: sin %
+  db.movimientos.push(mov({ fecha: "2030-03-06", importe: 10 }));
+  const sin = analisisPeriodo(db, "mes", "2030-03-01", "2030-03-31").categorias.find((c) => c.categoria === "Sin partida");
+  assert.equal(sin.pct, null);
+});
