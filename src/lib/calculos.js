@@ -582,11 +582,18 @@ export function huchaPeriodicos(db, mes) {
 export const ahorrosPrincipales = (db) => ahorradoObjetivo(db, AHORRO_PRINCIPAL.id);
 
 // Lo que hay entre todas las cuentas de ahorro
+// Un objetivo sin meta es una cuenta de ahorro (un colchón, otra cuenta del
+// banco…). Al ponerle una meta pasa a Objetivos, y al quitársela vuelve.
+export const tieneMeta = (o) => Number(o?.meta) > 0;
+export const cuentasDeAhorro = (db) => (db.objetivos || []).filter((o) => !tieneMeta(o));
+export const objetivosConMeta = (db) => (db.objetivos || []).filter(tieneMeta);
+
 export function resumenCuentas(db) {
   const principales = ahorrosPrincipales(db);
   const noMensuales = huchaPeriodicos(db).saldo;
-  const objetivos = r2(sum(db.objetivos, (o) => ahorradoObjetivo(db, o.id)));
-  return { principales, noMensuales, objetivos, total: r2(principales + noMensuales + objetivos) };
+  const otras = r2(sum(cuentasDeAhorro(db), (o) => ahorradoObjetivo(db, o.id)));
+  const objetivos = r2(sum(objetivosConMeta(db), (o) => ahorradoObjetivo(db, o.id)));
+  return { principales, noMensuales, otras, objetivos, total: r2(principales + noMensuales + otras + objetivos) };
 }
 
 // ---------- Coche ----------

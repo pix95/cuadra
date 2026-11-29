@@ -6,7 +6,7 @@ import {
   resumenMes, saldoCuentaAl, primerMesCuenta, propuestaCierre, cobraEnMes, proximosCobros, calendarioCobros,
   aportacionHucha, recibosNoMensualesMes, partidasFrecuentes, ahorradoObjetivo, evolucionAhorro, alertas,
   mesDeNomina, importeNomina, nominaDeHoy, adelantadoAlBanco, reciboHucha, partidaHuchaDuplicada, mesEnCurso, mesPropuesto, analisisPeriodo,
-  prorrateo, OBJETIVO_FIJO, AHORRO_PRINCIPAL, CUENTA_PRINCIPAL,
+  prorrateo, cuentasDeAhorro, objetivosConMeta, resumenCuentas, OBJETIVO_FIJO, AHORRO_PRINCIPAL, CUENTA_PRINCIPAL,
 } from "../src/lib/calculos.js";
 import { normalizarPartida } from "../shared/modelo.js";
 import { r2 } from "../src/lib/formato.js";
@@ -175,6 +175,29 @@ test("saldo de una cuenta: aportaciones − retiradas + ajustes (y los antiguos 
     ],
   });
   assert.equal(ahorradoObjetivo(db, AHORRO_PRINCIPAL.id), 1150);
+});
+
+test("cuentas de ahorro sin meta van aparte de los objetivos, y suman en el total", () => {
+  const colchon = { id: id(), nombre: "Colchón", meta: 0, fecha: null, icono: "hucha" };
+  const viaje = { id: id(), nombre: "Viaje", meta: 1200, fecha: "2030-08", icono: "avion" };
+  const db = base({
+    objetivos: [colchon, viaje],
+    movimientos: [
+      mov({ tipo: "ahorro", objetivoId: AHORRO_PRINCIPAL.id, fecha: "2030-01-05", importe: 100 }),
+      mov({ tipo: "ahorro", objetivoId: colchon.id, fecha: "2030-01-06", importe: 40 }),
+      mov({ tipo: "ahorro", objetivoId: viaje.id, fecha: "2030-01-07", importe: 60 }),
+    ],
+  });
+  assert.deepEqual(cuentasDeAhorro(db).map((o) => o.nombre), ["Colchón"]);
+  assert.deepEqual(objetivosConMeta(db).map((o) => o.nombre), ["Viaje"]);
+  const r = resumenCuentas(db);
+  assert.equal(r.otras, 40);
+  assert.equal(r.objetivos, 60);
+  assert.equal(r.total, 200);
+  // Al ponerle una meta, la cuenta pasa a Objetivos
+  colchon.meta = 500;
+  assert.equal(cuentasDeAhorro(db).length, 0);
+  assert.equal(objetivosConMeta(db).length, 2);
 });
 
 test("evolución del ahorro: no cuenta las retiradas para pagar recibos", () => {
