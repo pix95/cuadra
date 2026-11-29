@@ -363,7 +363,8 @@ function validarRepostaje(b, d, base = {}) {
     vehiculoId: r.vehiculoId,
     fecha: r.fecha,
     km: kmValidos(r.km, "Los km del cuentakilómetros"),
-    litros: numero(r.litros, "Los litros", { min: 0.01, max: 2000 }),
+    // Opcionales: 0 quiere decir que no se apuntaron (basta con el importe y los km)
+    litros: r.litros == null || r.litros === "" || Number(String(r.litros).replace(",", ".")) === 0 ? 0 : numero(r.litros, "Los litros", { min: 0.01, max: 2000 }),
     importe: numero(r.importe, "El importe", { min: -1e7, max: 1e7 }),
     lleno: r.lleno !== false,
     gasolinera: texto(r.gasolinera, "La gasolinera", { max: 60 }),

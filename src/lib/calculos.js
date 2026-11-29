@@ -645,42 +645,64 @@ export const precioLitro = (r) => (r.litros > 0 ? Math.round((r.importe / r.litr
 export const vehiculoDeCombustible = (db, partidaId) => (partidaId && (db.vehiculos || []).find((v) => v.partidaCombustible === partidaId)) || null;
 export const vehiculoDeMantenimiento = (db, partidaId) => (partidaId && (db.vehiculos || []).find((v) => v.partidaMantenimiento === partidaId)) || null;
 
-// Consumo real con el método de lleno a lleno: entre dos repostajes con el
-// depósito lleno se suman los litros de todos los posteriores al primero
-// (parciales incluidos, y el último lleno) y se dividen entre los km. Los
-// repostajes antes del primer lleno no cuentan.
+// Tramos entre repostajes. Basta con el importe y los km: lo que pagas al
+// repostar es lo que has gastado desde el repostaje anterior, así que el
+// importe entre los km da lo que cuesta cada 100 km (euros100). Si se
+// apuntan los litros, también sale el consumo (l/100 km).
+// Con el depósito lleno (lo normal) cada repostaje cierra un tramo. Un
+// parcial se suma al tramo siguiente, y lo de antes del primer lleno no cuenta.
 export function tramosConsumo(repostajes) {
   const out = [];
   let ancla = null;
   let litros = 0;
+  let importe = 0;
+  let conLitros = true;
   for (const r of ordenRepostajes(repostajes)) {
-    if (ancla) litros += r.litros;
+    if (ancla) {
+      litros += r.litros || 0;
+      importe += r.importe || 0;
+      if (!(r.litros > 0)) conLitros = false;
+    }
     if (!r.lleno) continue;
     if (ancla && r.km > ancla.km) {
       const km = r.km - ancla.km;
-      out.push({ desde: ancla.fecha, hasta: r.fecha, kmDesde: ancla.km, kmHasta: r.km, km, litros: r2(litros), consumo: r2((litros / km) * 100) });
+      out.push({
+        desde: ancla.fecha, hasta: r.fecha, kmDesde: ancla.km, kmHasta: r.km, km, id: r.id,
+        importe: r2(importe), euros100: r2((importe / km) * 100),
+        litros: conLitros ? r2(litros) : null, consumo: conLitros ? r2((litros / km) * 100) : null,
+      });
     }
     ancla = r;
     litros = 0;
+    importe = 0;
+    conLitros = true;
   }
   return out;
 }
 
-// Media ponderada (litros totales / km totales) de los tramos que acaban en los últimos meses
-export function consumoMedio(tramos, hoy = hoyISO(), meses = 6) {
+// Media ponderada de los tramos que acaban en los últimos meses: litros (o
+// euros) totales entre km totales. Solo cuenta los tramos que tienen el dato.
+function mediaTramos(tramos, campo, hoy, meses) {
   const desde = sumarMeses(hoy, -meses);
-  const ts = tramos.filter((t) => t.hasta > desde && t.hasta <= hoy);
+  const ts = tramos.filter((t) => t.hasta > desde && t.hasta <= hoy && t[campo] != null);
   const km = sum(ts, (t) => t.km);
-  return km > 0 ? r2((sum(ts, (t) => t.litros) / km) * 100) : null;
+  return km > 0 ? r2((sum(ts, (t) => t[campo]) / km) * 100) : null;
 }
+export const consumoMedio = (tramos, hoy = hoyISO(), meses = 6) => mediaTramos(tramos, "litros", hoy, meses);
+export const euros100Medio = (tramos, hoy = hoyISO(), meses = 6) => mediaTramos(tramos, "importe", hoy, meses);
 
-// Aviso si el último tramo gasta más de un 15 % por encima de la media de los anteriores
+// Aviso si el último tramo gasta más de un 15 % por encima de la media de los
+// anteriores: en litros si los hay; si no, en euros cada 100 km.
 export function avisoConsumo(tramos, hoy = hoyISO()) {
   if (tramos.length < 2) return null;
   const ultimo = tramos[tramos.length - 1];
-  const media = consumoMedio(tramos.slice(0, -1), hoy) ?? consumoMedio(tramos.slice(0, -1), hoy, 24);
-  if (!media || ultimo.consumo <= media * 1.15) return null;
-  return { ultimo, media, exceso: r2(((ultimo.consumo - media) / media) * 100) };
+  const antes = tramos.slice(0, -1);
+  const enLitros = ultimo.consumo != null && antes.some((t) => t.consumo != null);
+  const medio = enLitros ? consumoMedio : euros100Medio;
+  const media = medio(antes, hoy) ?? medio(antes, hoy, 24);
+  const valor = enLitros ? ultimo.consumo : ultimo.euros100;
+  if (!media || valor <= media * 1.15) return null;
+  return { ultimo, media, valor, unidad: enLitros ? "litros" : "euros", exceso: r2(((valor - media) / media) * 100) };
 }
 
 // Lecturas del cuentakilómetros: al crear el vehículo, repostajes y mantenimientos con km
@@ -847,6 +869,7 @@ export function resumenCoche(db, v, hoy = hoyISO()) {
     mantenimientos: mantenimientosDe(db, v.id),
     tramos,
     consumo: consumoMedio(tramos, hoy),
+    euros100: euros100Medio(tramos, hoy),
     aviso: avisoConsumo(tramos, hoy),
     coste: costeCoche(db, v, hoy),
     precios: preciosLitro(db, v, hoy),
@@ -871,7 +894,7 @@ export function avisosCoche(db, hoy = hoyISO()) {
         tipo: "coche",
         vehiculo: v,
         consumo: a,
-        texto: `${v.nombre} ha gastado un ${Math.round(a.exceso)} % más de lo normal en el último tramo (${String(a.ultimo.consumo).replace(".", ",")} l/100 km). Puede ser la conducción, la presión de las ruedas o una avería.`,
+        texto: `${v.nombre} ha gastado un ${Math.round(a.exceso)} % más de lo normal en el último tramo (${String(a.valor).replace(".", ",")} ${a.unidad === "litros" ? "l" : "€"}/100 km). Puede ser la conducción, la presión de las ruedas, una avería${a.unidad === "litros" ? "" : " o que ha subido el precio"}.`,
       });
   }
   return out;

@@ -37,3 +37,19 @@ test("CSV: el repostaje y el mantenimiento van en sus columnas y se recuperan al
   const otra = importarCSV(destino, csv).r;
   assert.deepEqual([otra.importados, otra.repetidos, destino.repostajes.length], [0, 2, 1]);
 });
+
+test("CSV: un repostaje sin litros (solo km) se exporta vacío y vuelve como repostaje", () => {
+  const origen = estadoVacio();
+  const gasolina = normalizarPartida({ id: "00000000-0000-4000-8000-000000000201", nombre: "Gasolina", importe: 100 });
+  origen.partidas.push(gasolina);
+  const { r: v } = op.crearVehiculo(origen, { nombre: "Coche de prueba", kmIniciales: 1000, partidaCombustible: gasolina.id });
+  op.guardarGasto(origen, { tipo: "gasto", partidaId: gasolina.id, fecha: "2030-01-10", importe: 45 }, { repostaje: { vehiculoId: v.id, km: 1500 } });
+  const csv = exportarCSV(origen);
+  assert.match(csv, /Coche de prueba;;1500;Sí/);
+  const destino = estadoVacio();
+  destino.partidas = origen.partidas.map((p) => ({ ...p }));
+  destino.vehiculos = origen.vehiculos.map((x) => ({ ...x }));
+  const { r } = importarCSV(destino, csv);
+  assert.equal(r.repostajes, 1);
+  assert.deepEqual([destino.repostajes[0].km, destino.repostajes[0].litros], [1500, 0]);
+});

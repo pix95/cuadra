@@ -38,7 +38,7 @@ export function exportarCSV(d) {
       const r = repostaje.get(m.id);
       const x = mant.get(m.id);
       const coche = r
-        ? [vehiculos.get(r.vehiculoId)?.nombre || "", dec(r.litros), r.km, r.lleno ? "Sí" : "No", r.gasolinera, "", "", ""]
+        ? [vehiculos.get(r.vehiculoId)?.nombre || "", r.litros > 0 ? dec(r.litros) : "", r.km, r.lleno ? "Sí" : "No", r.gasolinera, "", "", ""]
         : x
           ? [vehiculos.get(x.vehiculoId)?.nombre || "", "", x.km ?? "", "", "", TIPOS_MANTENIMIENTO[x.tipo] || x.tipo, x.taller, x.notas]
           : ["", "", "", "", "", "", "", ""];
@@ -229,7 +229,9 @@ export function importarCSV(d, csv) {
     const kmTxt = celdaDe(f, iKm).replace(/\D/g, "");
     const km = kmTxt ? Number(kmTxt) : null;
     const tMant = tipoMant.get(norm(celdaDe(f, iMant)));
-    if (tipo === "gasto" && ((litros > 0 && km != null) || tMant)) {
+    // Con los km basta si es la partida del combustible de un vehículo (los litros son opcionales)
+    const esCombustible = vehiculos.some((x) => x.partidaCombustible === partidaId);
+    if (tipo === "gasto" && ((km != null && (litros > 0 || esCombustible)) || tMant)) {
       const nv = norm(celdaDe(f, iVehiculo));
       const v =
         (nv && vehiculos.find((x) => norm(x.nombre) === nv)) ||
@@ -243,7 +245,7 @@ export function importarCSV(d, csv) {
         resumen.mantenimientos++;
       } else {
         const lleno = !/^n/.test(norm(celdaDe(f, iLleno)));
-        const x = { id: uid(), vehiculoId: v.id, fecha, km, litros, importe, lleno, gasolinera: celdaDe(f, iGasolinera).slice(0, 60), movimientoId: m.id };
+        const x = { id: uid(), vehiculoId: v.id, fecha, km, litros: litros > 0 ? litros : 0, importe, lleno, gasolinera: celdaDe(f, iGasolinera).slice(0, 60), movimientoId: m.id };
         d.repostajes.push(x);
         cambiosCoche.push({ tabla: "repostajes", tipo: "upsert", id: x.id, fila: { ...x } });
         resumen.repostajes++;

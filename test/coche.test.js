@@ -4,7 +4,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { op, estadoVacio, normalizarPartida, OBJETIVO_FIJO } from "../shared/modelo.js";
 import {
-  tramosConsumo, consumoMedio, avisoConsumo, kmRecorridos, kmEstimados, costeCoche, preciosLitro, estadoRecordatorio,
+  tramosConsumo, consumoMedio, euros100Medio, avisoConsumo, kmRecorridos, kmEstimados, costeCoche, preciosLitro, estadoRecordatorio,
   recordatoriosCoche, siguienteRecordatorio, combustibleMes, alertas,
 } from "../src/lib/calculos.js";
 
@@ -184,4 +184,31 @@ test("validación: recordatorio sin fecha ni km y porcentaje del coche fuera de 
   assert.throws(() => op.crearRecordatorio(d, { vehiculoId: v.id, tipo: "revision" }), /fecha, unos km/);
   assert.throws(() => op.crearPartida(d, { nombre: "Parking", importe: 50, vehiculoId: v.id, pctCoche: 150 }), /porcentaje/);
   assert.equal(op.crearPartida(d, { nombre: "Parking", importe: 50, vehiculoId: v.id, pctCoche: 40 }).r.pctCoche, 40);
+});
+
+// ---------- Repostar solo con el importe y los km ----------
+test("sin litros: el tramo da los euros cada 100 km (y el consumo en litros queda vacío)", () => {
+  const sin = (fecha, km, importe, lleno = true) => ({ ...rep(fecha, km, 0, lleno), importe });
+  const tramos = tramosConsumo([sin("2030-01-05", 1000, 50), sin("2030-01-20", 1500, 40), sin("2030-02-01", 1700, 10, false), sin("2030-02-15", 2100, 30)]);
+  assert.equal(tramos.length, 2);
+  assert.deepEqual([tramos[0].km, tramos[0].importe, tramos[0].euros100, tramos[0].consumo], [500, 40, 8, null]);
+  // El parcial se suma al tramo siguiente: (10 + 30) € / 600 km
+  assert.deepEqual([tramos[1].km, tramos[1].importe, tramos[1].euros100], [600, 40, 6.67]);
+  assert.equal(euros100Medio(tramos, "2030-03-01"), 7.27, "80 € / 1.100 km");
+  assert.equal(consumoMedio(tramos, "2030-03-01"), null);
+});
+
+test("aviso sin litros: compara los euros cada 100 km del último tramo con la media", () => {
+  const sin = (fecha, km, importe) => ({ ...rep(fecha, km, 0), importe });
+  const base = [sin("2030-01-01", 1000, 40), sin("2030-01-15", 1500, 40), sin("2030-02-01", 2000, 40)];
+  const a = avisoConsumo(tramosConsumo([...base, sin("2030-02-15", 2500, 50)]), "2030-03-01");
+  assert.deepEqual([a.unidad, a.media, a.valor, a.exceso], ["euros", 8, 10, 25]);
+});
+
+test("repostar sin litros: se guarda con el importe y los km", () => {
+  const { d, v } = cocheConDatos();
+  const r = op.guardarGasto(d, { tipo: "gasto", partidaId: v.partidaCombustible, fecha: "2030-02-01", importe: 55 }, { repostaje: { vehiculoId: v.id, km: 10600 } }).r;
+  assert.ok(r.id);
+  assert.deepEqual([d.repostajes[0].km, d.repostajes[0].litros, d.repostajes[0].importe, d.repostajes[0].lleno], [10600, 0, 55, true]);
+  assert.equal(preciosLitro(d, v, "2030-03-01").serie.length, 0, "sin litros no hay precio por litro");
 });
