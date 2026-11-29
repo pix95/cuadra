@@ -691,6 +691,20 @@ function mediaTramos(tramos, campo, hoy, meses) {
 export const consumoMedio = (tramos, hoy = hoyISO(), meses = 6) => mediaTramos(tramos, "litros", hoy, meses);
 export const euros100Medio = (tramos, hoy = hoyISO(), meses = 6) => mediaTramos(tramos, "importe", hoy, meses);
 
+// Aproximación cuando no hay dos depósitos llenos: todo lo pagado desde una
+// lectura de referencia entre los km recorridos. Con varios repostajes el
+// error (lo que haya en el depósito al principio y al final) pesa poco.
+export function euros100Aprox(repostajes, hoy = hoyISO(), meses = 6) {
+  const desde = sumarMeses(hoy, -meses);
+  const rs = ordenRepostajes(repostajes).filter((r) => r.fecha <= hoy);
+  const antes = rs.filter((r) => r.fecha <= desde);
+  const dentro = rs.filter((r) => r.fecha > desde);
+  const base = antes.length ? antes[antes.length - 1] : dentro.shift();
+  if (!base || !dentro.length) return null;
+  const km = dentro[dentro.length - 1].km - base.km;
+  return km > 0 ? r2((sum(dentro, (r) => r.importe || 0) / km) * 100) : null;
+}
+
 // Aviso si el último tramo gasta más de un 15 % por encima de la media de los
 // anteriores: en litros si los hay; si no, en euros cada 100 km.
 export function avisoConsumo(tramos, hoy = hoyISO()) {
@@ -869,7 +883,9 @@ export function resumenCoche(db, v, hoy = hoyISO()) {
     mantenimientos: mantenimientosDe(db, v.id),
     tramos,
     consumo: consumoMedio(tramos, hoy),
-    euros100: euros100Medio(tramos, hoy),
+    // Exacto entre depósitos llenos; si no los hay, aproximado
+    euros100: euros100Medio(tramos, hoy) ?? euros100Aprox(repostajes, hoy),
+    euros100Aprox: euros100Medio(tramos, hoy) == null && euros100Aprox(repostajes, hoy) != null,
     aviso: avisoConsumo(tramos, hoy),
     coste: costeCoche(db, v, hoy),
     precios: preciosLitro(db, v, hoy),

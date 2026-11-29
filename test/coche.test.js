@@ -4,7 +4,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { op, estadoVacio, normalizarPartida, OBJETIVO_FIJO } from "../shared/modelo.js";
 import {
-  tramosConsumo, consumoMedio, euros100Medio, avisoConsumo, kmRecorridos, kmEstimados, costeCoche, preciosLitro, estadoRecordatorio,
+  tramosConsumo, consumoMedio, euros100Medio, euros100Aprox, avisoConsumo, kmRecorridos, kmEstimados, costeCoche, preciosLitro, estadoRecordatorio,
   recordatoriosCoche, siguienteRecordatorio, combustibleMes, alertas,
 } from "../src/lib/calculos.js";
 
@@ -211,4 +211,13 @@ test("repostar sin litros: se guarda con el importe y los km", () => {
   assert.ok(r.id);
   assert.deepEqual([d.repostajes[0].km, d.repostajes[0].litros, d.repostajes[0].importe, d.repostajes[0].lleno], [10600, 0, 55, true]);
   assert.equal(preciosLitro(d, v, "2030-03-01").serie.length, 0, "sin litros no hay precio por litro");
+});
+
+test("sin depósitos llenos: media aproximada con todo lo pagado entre los km", () => {
+  const parcial = (fecha, km, importe) => ({ ...rep(fecha, km, 0, false), importe });
+  const rs = [parcial("2030-01-05", 1000, 30), parcial("2030-01-20", 1400, 30), parcial("2030-02-05", 1800, 34)];
+  assert.deepEqual(tramosConsumo(rs), [], "sin llenos no hay tramos exactos");
+  // (30 + 34) € / 800 km: el primero solo marca desde dónde se cuenta
+  assert.equal(euros100Aprox(rs, "2030-03-01"), 8);
+  assert.equal(euros100Aprox(rs.slice(0, 1), "2030-03-01"), null, "con uno solo no hay media");
 });
