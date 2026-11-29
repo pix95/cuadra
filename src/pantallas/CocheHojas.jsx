@@ -132,8 +132,8 @@ export function HojaVehiculo({ vehiculo = null, asistente = false, cerrar }) {
 }
 
 // ---------- Repostar ----------
-// Lo mínimo: lo que has pagado y los km. Fecha, litros, depósito lleno y
-// gasolinera van en «Más datos» por si los quieres apuntar.
+// Lo mínimo: lo que has pagado, los km y si has llenado el depósito (por
+// defecto no). Fecha, litros y gasolinera van en «Más datos».
 export function HojaRepostaje({ repostaje = null, vehiculoId, cerrar }) {
   const { db, acc } = useDatos();
   const ui = useUI();
@@ -143,11 +143,12 @@ export function HojaRepostaje({ repostaje = null, vehiculoId, cerrar }) {
   const [importe, setImporte] = useState(repostaje ? aInput(repostaje.importe) : "");
   const [litros, setLitros] = useState(repostaje?.litros > 0 ? aInput(repostaje.litros) : "");
   const [km, setKm] = useState(kmInput(repostaje ? repostaje.km : null));
-  const [lleno, setLleno] = useState(repostaje ? repostaje.lleno : true);
+  // No se da por hecho: muchas veces no se llena
+  const [lleno, setLleno] = useState(repostaje ? repostaje.lleno : false);
   const [fecha, setFecha] = useState(repostaje?.fecha || hoyISO());
   const [gasolinera, setGasolinera] = useState(repostaje?.gasolinera || "");
   // Al corregir uno que ya tiene esos datos, se ven sin tener que abrir
-  const [mas, setMas] = useState(Boolean(repostaje && (repostaje.litros > 0 || repostaje.gasolinera || !repostaje.lleno || repostaje.fecha !== hoyISO())));
+  const [mas, setMas] = useState(Boolean(repostaje && (repostaje.litros > 0 || repostaje.gasolinera || repostaje.fecha !== hoyISO())));
   const [error, setError] = useState("");
   const [borrar, setBorrar] = useState(false);
   const imp = parseImporte(importe);
@@ -162,6 +163,7 @@ export function HojaRepostaje({ repostaje = null, vehiculoId, cerrar }) {
   // Lo que saldrá de este repostaje: km desde el anterior y euros cada 100 km
   const tramo = imp > 0 && kmN != null ? tramosConsumo([...otros, { id: "_nuevo", fecha, km: kmN, litros: lit > 0 ? lit : 0, importe: imp, lleno }]).find((t) => t.id === "_nuevo") : null;
   const kmAtras = kmN != null && previo && kmN < previo.km;
+  const kmDesde = kmN != null && previo && kmN > previo.km ? kmN - previo.km : null;
 
   async function guardar() {
     if (!db.partidas.some((p) => p.id === v.partidaCombustible)) return setError("Elige la partida del combustible en los ajustes del coche.");
@@ -196,7 +198,7 @@ export function HojaRepostaje({ repostaje = null, vehiculoId, cerrar }) {
     }
   }
 
-  const resumenMas = [fecha === hoyISO() ? "Hoy" : fechaCorta(fecha), lleno ? "depósito lleno" : "parcial", lit > 0 && `${num(lit, 2)} ${u}`, gasolinera.trim()].filter(Boolean).join(" · ");
+  const resumenMas = [fecha === hoyISO() ? "Hoy" : fechaCorta(fecha), lit > 0 ? `${num(lit, 2)} ${u}` : "sin litros", gasolinera.trim()].filter(Boolean).join(" · ");
 
   return (
     <Hoja
@@ -233,19 +235,40 @@ export function HojaRepostaje({ repostaje = null, vehiculoId, cerrar }) {
         <button type="submit" hidden />
       </form>
 
+      <Interruptor
+        activo={lleno}
+        onCambio={setLleno}
+        etiqueta="He llenado el depósito"
+        descripcion="Márcalo solo si lo has llenado del todo. Entre dos depósitos llenos sale exacto lo que gastas cada 100 km."
+      />
+
       {kmAtras ? (
         <p className="aviso-linea">Son menos km que en el repostaje anterior ({kmTxt(previo.km)}). Revisa el número.</p>
       ) : tramo ? (
         <p className="aviso-linea ok repostaje-tramo">
           <Gauge size={16} />
           <span>
-            <b>{kmTxt(tramo.km)}</b> desde el último repostaje · <b>{num(tramo.euros100)} €</b> cada 100 km
+            <b>{kmTxt(tramo.km)}</b> desde el último lleno · <b>{num(tramo.euros100)} €</b> cada 100 km
             {tramo.consumo != null && ` · ${num(tramo.consumo)} ${u}/100 km`}
           </span>
         </p>
-      ) : (
-        imp > 0 && kmN != null && !previo && <p className="aviso-linea">Es el primero: desde el siguiente repostaje verás lo que gastas cada 100 km.</p>
-      )}
+      ) : imp > 0 && kmN != null ? (
+        <p className="aviso-linea repostaje-tramo">
+          <Gauge size={16} />
+          <span>
+            {kmDesde != null && (
+              <>
+                <b>{kmTxt(kmDesde)}</b> desde el último repostaje.{" "}
+              </>
+            )}
+            {!previo
+              ? "Es el primero: a partir de aquí se irá calculando lo que gastas cada 100 km."
+              : lleno
+                ? "Primer depósito lleno: desde el próximo lleno lo verás exacto."
+                : "Sin el depósito lleno, este importe se suma al siguiente para calcular lo que gastas cada 100 km."}
+          </span>
+        </p>
+      ) : null}
 
       <button type="button" className="mas-datos" aria-expanded={mas} onClick={() => setMas(!mas)}>
         <span>
@@ -267,7 +290,6 @@ export function HojaRepostaje({ repostaje = null, vehiculoId, cerrar }) {
             </label>
           </div>
           {precio && <p className="ayuda">Precio: {num(precio, 3)} €/{u}</p>}
-          <Interruptor activo={lleno} onCambio={setLleno} etiqueta="Depósito lleno" descripcion="Desmárcalo si solo has echado un poco: se sumará al siguiente repostaje para calcular bien lo que gastas." />
           <label className="campo">
             <span>Gasolinera</span>
             <input value={gasolinera} maxLength={60} onChange={(e) => setGasolinera(e.target.value)} placeholder="Dónde" />

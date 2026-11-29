@@ -68,7 +68,7 @@ export default function Coche() {
           </div>
           <div>
             <dt>Cada 100 km</dt>
-            <dd>{res.euros100 != null ? `${num(res.euros100)} €/100 km` : "—"}</dd>
+            <dd>{res.euros100 != null ? `${res.euros100Aprox ? "≈ " : ""}${num(res.euros100)} €/100 km` : "—"}</dd>
           </div>
           <div>
             <dt>Km al mes</dt>
@@ -159,13 +159,13 @@ export default function Coche() {
           <h2>Gasto cada 100 km</h2>
           {res.euros100 != null && (
             <span className="tenue">
-              Media {num(res.euros100)} €{res.consumo != null && ` · ${num(res.consumo)} ${u}`}
+              Media {res.euros100Aprox ? "≈ " : ""}{num(res.euros100)} €{res.consumo != null && ` · ${num(res.consumo)} ${u}`}
             </span>
           )}
         </div>
         {res.tramos.length ? (
           <>
-            <p className="ayuda tenue grafico-nota">Lo que pagas de combustible por cada 100 km, de un repostaje al siguiente: lo que pagaste entre los km recorridos.</p>
+            <p className="ayuda tenue grafico-nota">Lo que pagas de combustible por cada 100 km, entre dos depósitos llenos: lo que pagaste (parciales incluidos) entre los km recorridos.</p>
             <GraficoBarras
               datos={res.tramos.slice(-12).map((t) => ({ clave: `${t.hasta}-${t.kmHasta}`, valor: t.euros100, titulo: `${fechaCorta(t.hasta)} · ${kmTxt(t.km)}` }))}
               media={res.euros100}
@@ -176,8 +176,10 @@ export default function Coche() {
             />
           </>
         ) : (
-          <Vacio titulo="Aún no hay datos" icono={<Gauge size={22} />}>
-            Aparece a partir del segundo repostaje: solo hace falta lo que pagas y los km.
+          <Vacio titulo={res.euros100Aprox ? `Unos ${num(res.euros100)} € cada 100 km` : "Aún no hay datos"} icono={<Gauge size={22} />}>
+            {res.euros100Aprox
+              ? "Es una media aproximada de tus repostajes. Para verlo exacto y por tramos, marca «He llenado el depósito» las veces que lo llenes."
+              : "Aparece a partir del segundo repostaje. Entre dos depósitos llenos sale exacto."}
           </Vacio>
         )}
       </section>

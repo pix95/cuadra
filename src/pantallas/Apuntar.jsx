@@ -53,7 +53,7 @@ export default function Apuntar({ cerrar, tipo: tipoInicial = "gasto", movimient
   const [rep, setRep] = useState({
     litros: repVinculado?.litros > 0 ? aInput(repVinculado.litros) : "",
     km: repVinculado ? String(repVinculado.km) : "",
-    lleno: repVinculado ? repVinculado.lleno : true,
+    lleno: repVinculado ? repVinculado.lleno : false,
   });
   const inputFecha = useRef(null);
   const raiz = useRef(null);

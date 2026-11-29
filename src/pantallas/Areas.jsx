@@ -263,7 +263,7 @@ function Vehiculos({ a }) {
                 <small>/mes</small>
               </span>
               <span className="vehiculo-datos">
-                {[r.euros100 != null && `${num(r.euros100)} €/100 km`, kmTxt(r.kmHoy), r.coste.km.alMes != null && `${r.coste.km.alMes.toLocaleString("es-ES")} km/mes`].filter(Boolean).join(" · ")}
+                {[r.euros100 != null && `${r.euros100Aprox ? "≈ " : ""}${num(r.euros100)} €/100 km`, kmTxt(r.kmHoy), r.coste.km.alMes != null && `${r.coste.km.alMes.toLocaleString("es-ES")} km/mes`].filter(Boolean).join(" · ")}
               </span>
               {rec && (
                 <span className={`vehiculo-rec estado-rec ${rec.estado}`}>
