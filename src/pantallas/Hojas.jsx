@@ -1,6 +1,6 @@
 // Ventanas que suben desde abajo: sueldo, partidas, objetivos, avisos, recibos, ajustes…
 import { Fragment, useMemo, useRef, useState } from "react";
-import { Check, X, Scale, Search, Download, Upload, FileJson, TriangleAlert, Info, CircleAlert, ChevronRight, Archive, ArchiveRestore, Trash2, Plus, CalendarClock, RefreshCw, LogOut, Smartphone } from "lucide-react";
+import { Check, X, Scale, Search, Download, Upload, FileJson, TriangleAlert, Info, CircleAlert, ChevronRight, Archive, ArchiveRestore, Trash2, Plus, CalendarClock, RefreshCw, LogOut, Smartphone, Target } from "lucide-react";
 import { exportarCSV } from "../../shared/csv.js";
 import { useDatos, useUI } from "../store.jsx";
 import { Hoja, CampoImporte, Interruptor, Barra, BarraRayas } from "../components/comunes.jsx";
@@ -382,12 +382,16 @@ export function HojaPartida({ partida = null, categoria = "", cerrar }) {
 }
 
 // ---------- Objetivo de ahorro ----------
-export function HojaObjetivo({ objetivo = null, onGuardado, cerrar }) {
+// Sirve para los objetivos (con meta) y para las cuentas de ahorro (sin meta)
+export function HojaObjetivo({ objetivo = null, cuenta = false, onGuardado, cerrar }) {
   const { db, acc } = useDatos();
   const ui = useUI();
+  // Una cuenta es un objetivo sin meta; se puede pasar de una a otro
+  const esCuenta = objetivo ? !(objetivo.meta > 0) : cuenta;
+  const [conMeta, setConMeta] = useState(!esCuenta);
   const [f, setF] = useState(() => ({
     nombre: objetivo?.nombre || "",
-    meta: objetivo ? aInput(objetivo.meta) : "",
+    meta: objetivo?.meta > 0 ? aInput(objetivo.meta) : "",
     fecha: objetivo?.fecha || "",
     icono: objetivo?.icono || "hucha",
   }));
@@ -407,14 +411,18 @@ export function HojaObjetivo({ objetivo = null, onGuardado, cerrar }) {
     if (meses > 0) alMes = Math.max(0, (meta - ahorrado) / meses);
   }
 
+  const metaFinal = conMeta ? meta : 0;
+  const pasa = objetivo && (objetivo.meta > 0) !== (metaFinal > 0);
   async function guardar() {
-    if (!f.nombre.trim()) return setError("Ponle un nombre al objetivo.");
+    if (!f.nombre.trim()) return setError(esCuenta ? "Ponle un nombre a la cuenta." : "Ponle un nombre al objetivo.");
     if (!Number.isFinite(meta) || meta < 0) return setError("La meta debe ser un número, por ejemplo 3000.");
+    if (!objetivo && conMeta && !(meta > 0)) return setError("Pon cuánto quieres juntar. Si no tiene meta, créalo como cuenta de ahorro con el «+».");
     try {
-      const r = await acc.guardarObjetivo({ ...(objetivo || {}), ...f, nombre: f.nombre.trim(), meta, fecha: f.fecha || null });
+      const r = await acc.guardarObjetivo({ ...(objetivo || {}), ...f, nombre: f.nombre.trim(), meta: metaFinal, fecha: metaFinal > 0 ? f.fecha || null : null });
       cerrar();
       onGuardado?.(r);
-      ui.avisar(objetivo ? "Objetivo guardado" : `Objetivo «${r.nombre}» creado`);
+      const nueva = metaFinal > 0 ? "Objetivo" : "Cuenta";
+      ui.avisar(pasa ? (metaFinal > 0 ? `«${r.nombre}» pasa a Objetivos` : `«${r.nombre}» pasa a tus cuentas de ahorro`) : objetivo ? `${nueva} guardad${metaFinal > 0 ? "o" : "a"}` : `${nueva} «${r.nombre}» cread${metaFinal > 0 ? "o" : "a"}`);
     } catch (e) {
       setError(e.message);
     }
@@ -423,13 +431,19 @@ export function HojaObjetivo({ objetivo = null, onGuardado, cerrar }) {
     if (!confirmar) return setConfirmar(true);
     await acc.borrarObjetivo(objetivo.id);
     cerrar();
-    ui.avisar("Objetivo eliminado");
+    ui.avisar(esCuenta ? "Cuenta eliminada" : "Objetivo eliminado");
   }
 
   return (
     <Hoja
-      titulo={objetivo ? objetivo.nombre : "Nuevo objetivo de ahorro"}
-      subtitulo={objetivo ? `${eur(ahorrado)} ahorrados en ${aportaciones.length} ${aportaciones.length === 1 ? "aportación" : "aportaciones"}` : "Lo que apartes para él se descuenta de lo disponible del mes."}
+      titulo={objetivo ? objetivo.nombre : esCuenta ? "Nueva cuenta de ahorro" : "Nuevo objetivo de ahorro"}
+      subtitulo={
+        objetivo
+          ? `${eur(ahorrado)} ahorrados en ${aportaciones.length} ${aportaciones.length === 1 ? "aportación" : "aportaciones"}`
+          : esCuenta
+            ? "Para apartar sin una meta concreta. Lo que apartes se descuenta de lo disponible del mes."
+            : "Lo que apartes para él se descuenta de lo disponible del mes."
+      }
       onCerrar={cerrar}
       pie={
         <>
@@ -468,7 +482,7 @@ export function HojaObjetivo({ objetivo = null, onGuardado, cerrar }) {
         </>
       }
     >
-      {objetivo && meta > 0 && (
+      {objetivo && conMeta && meta > 0 && (
         <div className="tarjeta objetivo plano">
           <div className="objetivo-cab">
             <span className="objetivo-txt">
@@ -492,16 +506,29 @@ export function HojaObjetivo({ objetivo = null, onGuardado, cerrar }) {
       )}
       <label className="campo">
         <span>Nombre</span>
-        <input type="text" maxLength={50} value={f.nombre} onChange={(e) => set("nombre")(e.target.value)} placeholder="Ej.: Viaje a Japón" autoFocus={!objetivo} />
+        <input type="text" maxLength={50} value={f.nombre} onChange={(e) => set("nombre")(e.target.value)} placeholder={esCuenta ? "Ej.: Colchón, Fondo de reserva" : "Ej.: Viaje a Japón"} autoFocus={!objetivo} />
       </label>
-      <div className="campos-2">
-        <CampoImporte etiqueta="Meta" valor={f.meta} onCambio={set("meta")} placeholder="3.000" />
-        <label className="campo">
-          <span>Para cuándo</span>
-          <input type="month" value={f.fecha} onChange={(e) => set("fecha")(e.target.value)} />
-        </label>
-      </div>
-      {alMes != null && (
+      {conMeta ? (
+        <>
+          <div className="campos-2">
+            <CampoImporte etiqueta="Meta" valor={f.meta} onCambio={set("meta")} placeholder="3.000" />
+            <label className="campo">
+              <span>Para cuándo</span>
+              <input type="month" value={f.fecha} onChange={(e) => set("fecha")(e.target.value)} />
+            </label>
+          </div>
+          {objetivo && (
+            <button type="button" className="btn btn-texto quitar-meta" onClick={() => setConMeta(false)}>
+              Quitar la meta (pasa a tus cuentas de ahorro)
+            </button>
+          )}
+        </>
+      ) : (
+        <button type="button" className="btn btn-texto poner-meta" onClick={() => setConMeta(true)}>
+          <Target size={16} /> Ponerle una meta (pasa a Objetivos)
+        </button>
+      )}
+      {conMeta && alMes != null && (
         <p className="ayuda">
           Para llegar a tiempo, aparta unos <b>{eur(alMes, { corto: true })}</b> al mes.
         </p>

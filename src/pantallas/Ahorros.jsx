@@ -1,7 +1,7 @@
 // Ahorros: lo que tienes apartado y tus objetivos
 import { Plus, ArrowDownToLine, CalendarClock, Scale, TrendingUp, TrendingDown, Check } from "lucide-react";
 import { useDatos, useUI } from "../store.jsx";
-import { ahorradoObjetivo, ahorrosPrincipales, resumenCuentas, resumenMes, evolucionAhorro, huchaPeriodicos, primerMes, mesDe, mesEnCurso, OBJETIVO_FIJO, AHORRO_PRINCIPAL } from "../lib/calculos.js";
+import { ahorradoObjetivo, ahorrosPrincipales, resumenCuentas, resumenMes, evolucionAhorro, huchaPeriodicos, primerMes, mesDe, mesEnCurso, cuentasDeAhorro, objetivosConMeta, OBJETIVO_FIJO, AHORRO_PRINCIPAL } from "../lib/calculos.js";
 import { eur, nombreMes, mayus, MESES, MESES_CORTOS, r2, sum, moverMes, mesCorto } from "../lib/formato.js";
 import { Cifra, BarraRayas, Hoja } from "../components/comunes.jsx";
 import { Ficha } from "../lib/iconos.jsx";
@@ -56,13 +56,29 @@ export default function Ahorros() {
         <ArrowDownToLine size={18} /> Mover ahorros
       </button>
 
+      {/* Cuentas sin meta: la hucha de los recibos y las que crees tú */}
+      <section className="lista-objetivos cuentas-ahorro area-cuentas" aria-label="Cuentas de ahorro">
+        <ObjetivoFijo />
+        {cuentasDeAhorro(db).map((o) => (
+          <CuentaAhorro key={o.id} cuenta={o} />
+        ))}
+        <button type="button" className="tarjeta objetivo-nuevo cuenta-nueva" onClick={() => ui.abrir("objetivo", { cuenta: true })}>
+          <span className="cuenta-mas" aria-hidden="true">
+            <Plus size={22} />
+          </span>
+          <span>
+            <b>Añadir cuenta de ahorro</b>
+            <small>Sin meta: un colchón, otra cuenta del banco…</small>
+          </span>
+        </button>
+      </section>
+
       <section className="seccion area-objetivos">
         <div className="seccion-cab">
           <h2>Objetivos</h2>
         </div>
         <div className="lista-objetivos">
-          <ObjetivoFijo />
-          {db.objetivos.map((o) => {
+          {objetivosConMeta(db).map((o) => {
             const ahorrado = ahorradoObjetivo(db, o.id);
             const p = o.meta > 0 ? (ahorrado / o.meta) * 100 : 0;
             const fecha = o.fecha ? ` · ${mayus(MESES_CORTOS[Number(o.fecha.slice(5)) - 1])} ${o.fecha.slice(0, 4)}` : "";
@@ -95,7 +111,7 @@ export default function Ahorros() {
             <Ficha icono="hucha" color="#f6a57c" size={42} />
             <span>
               <b>Crea un objetivo de ahorro</b>
-              <small>Un viaje, un colchón, un capricho… y ve apartando.</small>
+              <small>Un viaje, un coche, un capricho… con la cantidad que quieres juntar.</small>
             </span>
             <Plus size={20} className="tenue" />
           </button>
@@ -108,7 +124,8 @@ export default function Ahorros() {
           <b>{eur(cuentas.total)}</b>
         </div>
         <small>
-          Principales {eur(cuentas.principales, { corto: true })} · Recibos no mensuales {eur(cuentas.noMensuales, { corto: true })} · Objetivos {eur(cuentas.objetivos, { corto: true })}
+          Principales {eur(cuentas.principales, { corto: true })} · Recibos no mensuales {eur(cuentas.noMensuales, { corto: true })}
+          {cuentas.otras !== 0 && ` · Otras cuentas ${eur(cuentas.otras, { corto: true })}`} · Objetivos {eur(cuentas.objetivos, { corto: true })}
         </small>
       </div>
 
@@ -160,6 +177,28 @@ function Evolucion() {
       </p>
       <GraficoBarras datos={datos} media={media} alto={120} vacio="Todavía no has apartado nada" etiquetas={(d) => mayus(MESES_CORTOS[Number(d.clave.slice(5)) - 1]).slice(0, 3)} />
     </section>
+  );
+}
+
+// Una cuenta de ahorro sin meta: su saldo y lo apartado en el mes en curso
+function CuentaAhorro({ cuenta }) {
+  const ui = useUI();
+  const { db } = useDatos();
+  const mes = mesEnCurso(db);
+  const saldo = ahorradoObjetivo(db, cuenta.id);
+  const esteMes = r2(sum(db.movimientos.filter((m) => m.tipo === "ahorro" && m.objetivoId === cuenta.id && mesDe(m) === mes), (m) => m.importe));
+  return (
+    <button type="button" className="tarjeta objetivo-fijo cuenta-ahorro" onClick={() => ui.abrir("objetivo", { objetivo: cuenta })}>
+      <Ficha icono={cuenta.icono} color="#b673e6" size={40} />
+      <span className="objetivo-txt">
+        <b>{cuenta.nombre}</b>
+        <small>{esteMes !== 0 ? `${eur(esteMes, { signo: true, corto: true })} en ${nombreMes(mes)}` : "Cuenta de ahorro"}</small>
+      </span>
+      <span className="objetivo-fijo-saldo">
+        <b className={saldo < 0 ? "negativo" : ""}>{eur(saldo, { corto: true })}</b>
+        <small>ahorrados</small>
+      </span>
+    </button>
   );
 }
 

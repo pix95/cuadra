@@ -3366,12 +3366,13 @@ button.recibo-ok:active {
   .ahorros {
     display: grid;
     grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-    grid-template-rows: auto auto auto auto auto auto 1fr;
+    grid-template-rows: auto auto auto auto auto auto auto 1fr;
     grid-template-areas:
       "tit tit"
       "prop prop"
       "principal objetivos"
       "mover objetivos"
+      "cuentas objetivos"
       "entre objetivos"
       "todo objetivos"
       "evol objetivos";
@@ -3390,6 +3391,10 @@ button.recibo-ok:active {
   }
   .area-mover {
     grid-area: mover;
+  }
+  .area-cuentas {
+    grid-area: cuentas;
+    margin-bottom: 4px;
   }
   .area-entre {
     grid-area: entre;
@@ -4085,4 +4090,40 @@ button.recibo-ok:active {
 .apuntar-vehiculos .chip {
   height: 30px;
   font-size: 13px;
+}
+
+/* ---------- Ahorros: cuentas de ahorro sin meta ---------- */
+.cuentas-ahorro {
+  margin-top: 18px;
+}
+.cuenta-ahorro {
+  border-color: rgba(182, 115, 230, 0.22);
+}
+.cuenta-nueva {
+  padding: 12px 16px;
+}
+.cuenta-nueva span.cuenta-mas {
+  flex: 0 0 40px;
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  border: 1.5px dashed var(--texto-3);
+  color: var(--texto-2);
+}
+.poner-meta,
+.quitar-meta {
+  align-self: flex-start;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin: 2px 0 6px;
+  padding-left: 0;
+  padding-right: 0;
+}
+/* En el móvil, el nombre de la cuenta baja de línea en vez de cortarse */
+.objetivo-fijo .objetivo-txt b {
+  white-space: normal;
+  line-height: 1.25;
 }
