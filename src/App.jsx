@@ -3,7 +3,7 @@ import { House, ReceiptText, Wallet, Wrench, RotateCcw } from "lucide-react";
 import { Segmentado } from "./components/comunes.jsx";
 import Coche from "./pantallas/Coche.jsx";
 import Areas from "./pantallas/Areas.jsx";
-import { HojaVehiculo, HojaRepostaje, HojaMantenimiento, HojaRecordatorio } from "./pantallas/CocheHojas.jsx";
+import { HojaVehiculo, HojaFichaCoche, HojaRepostaje, HojaMantenimiento, HojaRecordatorio } from "./pantallas/CocheHojas.jsx";
 import { useDatos, useUI, UIProvider } from "./store.jsx";
 import { mesEnCurso } from "./lib/calculos.js";
 import { ICONO } from "./config.js";
@@ -38,6 +38,7 @@ const CAPAS = {
   ajuste: HojaAjuste,
   empezarDeCero: HojaEmpezarDeCero,
   vehiculo: HojaVehiculo,
+  fichaCoche: HojaFichaCoche,
   repostaje: HojaRepostaje,
   mantenimiento: HojaMantenimiento,
   recordatorio: HojaRecordatorio,

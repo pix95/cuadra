@@ -255,7 +255,7 @@ function Vehiculos({ a }) {
                 <Car size={22} />
                 <span>
                   <b>{v.nombre}</b>
-                  <small>{COMBUSTIBLES[v.combustible]}</small>
+                  <small>{[v.marca, v.modelo].filter(Boolean).join(" ") || COMBUSTIBLES[v.combustible]}</small>
                 </span>
               </span>
               <span className="vehiculo-cifra">

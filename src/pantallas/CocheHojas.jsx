@@ -1,14 +1,14 @@
 // Ventanas del coche: vehículo (y asistente), repostaje, mantenimiento y recordatorio.
 import { useState } from "react";
-import { Check, Trash2, Fuel, Wrench, Car, BellRing, Gauge, ChevronDown } from "lucide-react";
+import { Check, Trash2, Fuel, Wrench, Car, BellRing, Gauge, ChevronDown, Pencil, Plus } from "lucide-react";
 import { useDatos, useUI } from "../store.jsx";
 import { Hoja, CampoImporte, Interruptor, Segmentado } from "../components/comunes.jsx";
 import {
   ordenar, esMensual, vehiculoPrincipal, kmEstimados, ahorradoObjetivo, OBJETIVO_FIJO, recordatorioDeMantenimiento, siguienteRecordatorio,
-  nombreRecordatorio, NOMBRES_RECORDATORIO, repostajesDe, mesParaFecha, mesDe, tramosConsumo,
+  nombreRecordatorio, NOMBRES_RECORDATORIO, repostajesDe, mesParaFecha, mesDe, tramosConsumo, fichaCoche, resumenCoche,
 } from "../lib/calculos.js";
 import { COMBUSTIBLES, TIPOS_MANTENIMIENTO } from "../../shared/modelo.js";
-import { eur, parseImporte, aInput, hoyISO, fechaCorta, r2 } from "../lib/formato.js";
+import { eur, parseImporte, aInput, hoyISO, fechaCorta, r2, mayus } from "../lib/formato.js";
 import { num, kmTxt, unidad } from "./Coche.jsx";
 
 const NUEVA = "__nueva";
@@ -49,6 +49,10 @@ export function HojaVehiculo({ vehiculo = null, asistente = false, cerrar }) {
     km: vehiculo ? kmInput(vehiculo.kmIniciales) : "",
     partidaCombustible: vehiculo ? vehiculo.partidaCombustible || "" : busca(/gasolina|combustible|gasóleo|gasoil|carburante/i) || NUEVA,
     partidaMantenimiento: vehiculo ? vehiculo.partidaMantenimiento || "" : busca(/manten|taller/i) || NUEVA,
+    marca: vehiculo?.marca || "",
+    modelo: vehiculo?.modelo || "",
+    matricula: vehiculo?.matricula || "",
+    anio: vehiculo?.anio ? String(vehiculo.anio) : "",
   }));
   const [error, setError] = useState("");
   const [borrar, setBorrar] = useState(false);
@@ -67,7 +71,8 @@ export function HojaVehiculo({ vehiculo = null, asistente = false, cerrar }) {
       const partidaCombustible = await crearSiHaceFalta(f.partidaCombustible, { nombre: f.combustible === "electrico" ? "Recarga coche" : "Gasolina", icono: "gasolina" });
       const partidaMantenimiento = await crearSiHaceFalta(f.partidaMantenimiento, { nombre: "Mantenimiento coche", icono: "taller", frecuencia: "Anual" });
       const nombre = f.nombre.trim() || (db.vehiculos.length ? `Vehículo ${db.vehiculos.length + 1}` : "Mi coche");
-      const guardado = await acc.guardarVehiculo({ ...(vehiculo || {}), nombre, combustible: f.combustible, kmIniciales: km, partidaCombustible, partidaMantenimiento });
+      const ficha = { marca: f.marca.trim(), modelo: f.modelo.trim(), matricula: f.matricula.trim(), anio: f.anio ? Number(f.anio) : null };
+      const guardado = await acc.guardarVehiculo({ ...(vehiculo || {}), nombre, combustible: f.combustible, kmIniciales: km, partidaCombustible, partidaMantenimiento, ...ficha });
       cerrar();
       ui.avisar(vehiculo ? "Coche guardado" : `¡Listo! Ya puedes repostar con ${f.nombre.trim() || "tu coche"}`);
       if (!vehiculo) ui.irA("coche", {}, guardado?.id);
@@ -117,6 +122,31 @@ export function HojaVehiculo({ vehiculo = null, asistente = false, cerrar }) {
         <span>Combustible</span>
         <Segmentado peq etiqueta="Combustible" valor={f.combustible} onCambio={set("combustible")} opciones={Object.entries(COMBUSTIBLES).map(([valor, texto]) => ({ valor, texto }))} />
       </div>
+      {/* La ficha es opcional: en el asistente no se pide para no alargarlo */}
+      {vehiculo && (
+        <>
+          <div className="campos-2">
+            <label className="campo">
+              <span>Marca</span>
+              <input value={f.marca} maxLength={40} onChange={(e) => set("marca")(e.target.value)} placeholder="Ej.: Seat" />
+            </label>
+            <label className="campo">
+              <span>Modelo</span>
+              <input value={f.modelo} maxLength={40} onChange={(e) => set("modelo")(e.target.value)} placeholder="Ej.: Ibiza" />
+            </label>
+          </div>
+          <div className="campos-2">
+            <label className="campo">
+              <span>Matrícula</span>
+              <input value={f.matricula} maxLength={15} onChange={(e) => set("matricula")(e.target.value.toUpperCase())} placeholder="Ej.: 1234 ABC" autoCapitalize="characters" />
+            </label>
+            <label className="campo">
+              <span>Año</span>
+              <input inputMode="numeric" value={f.anio} maxLength={4} onChange={(e) => set("anio")(e.target.value.replace(/\D/g, ""))} placeholder="Ej.: 2018" />
+            </label>
+          </div>
+        </>
+      )}
       <label className="campo">
         <span>{vehiculo ? "Km al empezar el cuaderno" : "Km que marca ahora"}</span>
         <input inputMode="numeric" value={f.km} onChange={(e) => set("km")(e.target.value.replace(/[^\d.]/g, ""))} placeholder="Ej.: 85000" />
@@ -127,6 +157,74 @@ export function HojaVehiculo({ vehiculo = null, asistente = false, cerrar }) {
         Lo que apuntes en estas partidas cuenta como gasto del coche. Si la de mantenimiento no es mensual, se paga desde la hucha «Recibos no mensuales». El seguro o el impuesto: márcalos como «Es del coche» en Presupuesto.
       </p>
       {error && <p className="error">{error}</p>}
+    </Hoja>
+  );
+}
+
+// ---------- Ficha del vehículo (al tocar su tarjeta) ----------
+export function HojaFichaCoche({ vehiculoId, cerrar }) {
+  const { db } = useDatos();
+  const ui = useUI();
+  const v = db.vehiculos.find((x) => x.id === vehiculoId) || vehiculoPrincipal(db);
+  if (!v) return null;
+  const f = fichaCoche(db, v);
+  const res = resumenCoche(db, v);
+  const rec = res.recordatorios.find((e) => e.estado !== "al-dia") || res.recordatorios[0];
+  const sinFicha = !v.marca && !v.modelo && !v.matricula && !v.anio;
+  const editar = () => {
+    cerrar();
+    ui.abrir("vehiculo", { vehiculo: v });
+  };
+  const dato = (etq, valor, nota) => (
+    <div>
+      <dt>{etq}</dt>
+      <dd>
+        {valor ?? "—"}
+        {nota && <small>{nota}</small>}
+      </dd>
+    </div>
+  );
+  return (
+    <Hoja
+      titulo={v.nombre}
+      subtitulo={[f.titulo, v.anio && `${v.anio}`, COMBUSTIBLES[v.combustible]].filter(Boolean).join(" · ")}
+      onCerrar={cerrar}
+      pie={
+        <button type="button" className="btn btn-primario" onClick={editar}>
+          <Pencil size={16} /> Editar datos
+        </button>
+      }
+    >
+      {v.matricula && (
+        <div className="matricula" aria-label={`Matrícula ${v.matricula}`}>
+          <span className="matricula-ue">E</span>
+          <b>{v.matricula}</b>
+        </div>
+      )}
+      {sinFicha && (
+        <button type="button" className="tarjeta coche-vacio ficha-vacia" onClick={editar}>
+          <Plus size={18} /> Añade la marca, el modelo, la matrícula y el año
+        </button>
+      )}
+      <dl className="ficha-coche">
+        {dato("Marca", v.marca || null)}
+        {dato("Modelo", v.modelo || null)}
+        {dato("Año", v.anio || null, f.antiguedad != null ? ` · ${f.antiguedad === 0 ? "este año" : f.antiguedad === 1 ? "1 año" : `${f.antiguedad} años`}` : null)}
+        {dato("Combustible", COMBUSTIBLES[v.combustible])}
+        {dato("Km", kmTxt(f.kmActuales), f.fechaKm ? ` · ${fechaCorta(f.fechaKm)}` : null)}
+        {f.kmHoy !== f.kmActuales && dato("Hoy, más o menos", kmTxt(f.kmHoy))}
+        {dato("Km en Cuadra", kmTxt(f.kmEnCuadra), f.alta ? ` · desde ${fechaCorta(f.alta)} ${f.alta.slice(0, 4)}` : null)}
+        {dato("Km al mes", res.coste.km.alMes != null ? res.coste.km.alMes.toLocaleString("es-ES") : null)}
+        {dato("Repostajes", f.repostajes.n ? `${f.repostajes.n} · ${eur(f.repostajes.total, { corto: true })}` : "Ninguno")}
+        {dato("Cada 100 km", res.euros100 != null ? `${res.euros100Aprox ? "≈ " : ""}${num(res.euros100)} €` : null)}
+        {dato("Mantenimientos", f.mantenimientos.n ? `${f.mantenimientos.n} · ${eur(f.mantenimientos.total, { corto: true })}` : "Ninguno")}
+        {dato("Te cuesta al mes", eur(res.coste.alMes, { corto: true }))}
+      </dl>
+      {rec && (
+        <p className={`aviso-linea ${rec.estado === "al-dia" ? "ok" : ""}`}>
+          <BellRing size={16} /> {mayus(rec.texto)}
+        </p>
+      )}
     </Hoja>
   );
 }

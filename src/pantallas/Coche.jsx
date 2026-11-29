@@ -43,7 +43,20 @@ export default function Coche() {
       </header>
 
       {/* 1. Lo que cuesta */}
-      <section className="tarjeta fondo-degradado coche-coste ac-coste">
+      {/* Al tocarla se abre la ficha del coche */}
+      <section
+        className="tarjeta fondo-degradado coche-coste ac-coste tocable"
+        role="button"
+        tabIndex={0}
+        aria-label={`Ficha de ${v.nombre}`}
+        onClick={() => ui.abrir("fichaCoche", { vehiculoId: v.id })}
+        onKeyDown={(e) => {
+          if (e.key === "Enter" || e.key === " ") {
+            e.preventDefault();
+            ui.abrir("fichaCoche", { vehiculoId: v.id });
+          }
+        }}
+      >
         <div className="coche-coste-cab">
           <span>
             <small>{v.nombre} te cuesta al mes</small>
@@ -76,6 +89,11 @@ export default function Coche() {
           </div>
         </dl>
         {res.coste.km.alAño != null && <p className="coche-coste-nota">Unos {kmTxt(res.coste.km.alAño)} al año · el cuentakilómetros andará por los {kmTxt(res.kmHoy)}</p>}
+        <span className="coche-ver-ficha">
+          {[v.marca, v.modelo].filter(Boolean).join(" ") || "Ficha del coche"}
+          {v.matricula && ` · ${v.matricula}`}
+          <ChevronRight size={16} />
+        </span>
       </section>
 
       {res.aviso && (
