@@ -1,7 +1,7 @@
-// Exportar e importar movimientos en CSV (separado por ";" para que Excel en
+// Exportar el presupuesto y exportar e importar movimientos en CSV (separado por ";" para que Excel en
 // español lo abra bien). La importación acepta también el CSV de la versión
 // anterior de Cuadra: Fecha;Importe;Partida;Categoría;Concepto.
-import { uid, r2, normalizarPartida, ErrorDatos, objetivosConFijo, cuentas, cuentaDeAjuste, TIPOS_MANTENIMIENTO, mesSiguiente } from "./modelo.js";
+import { uid, r2, normalizarPartida, ErrorDatos, objetivosConFijo, cuentas, cuentaDeAjuste, TIPOS_MANTENIMIENTO, mesSiguiente, MESES_CONCRETOS } from "./modelo.js";
 
 // Los "inicial" antiguos se exportan como ajuste de Ahorros principales
 const TIPOS = { gasto: "Gasto", ingreso: "Ingreso", ahorro: "Ahorro", ajuste: "Ajuste", inicial: "Ajuste" };
@@ -20,6 +20,42 @@ const norm = (s) =>
     .trim()
     .toLowerCase();
 
+// ---------- Presupuesto ----------
+// Cuántas veces se cobra al año cada frecuencia («Meses concretos» guarda el total del año)
+const VECES = { Mensual: 12, Bimestral: 6, Trimestral: 4, Semestral: 2, Anual: 1, [MESES_CONCRETOS]: 1 };
+const MESES_CSV = ["ene", "feb", "mar", "abr", "may", "jun", "jul", "ago", "sep", "oct", "nov", "dic"];
+const decimal = (n) => Number(n).toFixed(2).replace(".", ",");
+
+// Una fila por partida, en el orden del presupuesto (las archivadas al final),
+// con lo que supone al mes y al año, y una fila con el total de las activas.
+export function exportarPresupuestoCSV(d) {
+  const filas = [["Categoría", "Partida", "Frecuencia", "Importe", "Al mes", "Al año", "Recibo", "Cobros", "Del coche", "Archivada"]];
+  const lista = [...d.partidas].sort((a, b) => (a.activa === b.activa ? a.orden - b.orden : a.activa ? -1 : 1));
+  let mes = 0;
+  let año = 0;
+  for (const p of lista) {
+    const alAño = r2(p.importe * (VECES[p.frecuencia] ?? 12));
+    const alMes = r2(alAño / 12);
+    if (p.activa) {
+      mes += alMes;
+      año += alAño;
+    }
+    const cobros =
+      p.frecuencia === MESES_CONCRETOS
+        ? (p.calendario || []).map((c) => `${MESES_CSV[c.mes - 1]} ${decimal(c.importe)}`).join(" · ")
+        : p.frecuencia !== "Mensual" && p.cobroAncla
+          ? `Desde ${MESES_CSV[Number(p.cobroAncla.slice(5, 7)) - 1]} ${p.cobroAncla.slice(0, 4)}`
+          : "";
+    filas.push([
+      p.categoria, p.nombre, p.frecuencia, decimal(p.importe), decimal(alMes), decimal(alAño), p.recibo ? "Sí" : "No", cobros,
+      p.vehiculoId ? `${p.pctCoche ?? 100} %` : "", p.activa ? "" : "Sí",
+    ]);
+  }
+  filas.push(["Total", "", "", "", decimal(r2(mes)), decimal(r2(año)), "", "", "", ""]);
+  return "﻿" + filas.map((f) => f.map(celda).join(";")).join("\r\n");
+}
+
+// ---------- Movimientos ----------
 export function exportarCSV(d) {
   const partidas = new Map(d.partidas.map((p) => [p.id, p]));
   const objetivos = new Map(cuentas(d).map((o) => [o.id, o]));

@@ -2,7 +2,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { op, estadoVacio, normalizarPartida } from "../shared/modelo.js";
-import { exportarCSV, importarCSV } from "../shared/csv.js";
+import { exportarCSV, importarCSV, exportarPresupuestoCSV } from "../shared/csv.js";
 
 function conCoche() {
   const d = estadoVacio();
@@ -52,4 +52,21 @@ test("CSV: un repostaje sin litros (solo km) se exporta vacío y vuelve como rep
   const { r } = importarCSV(destino, csv);
   assert.equal(r.repostajes, 1);
   assert.deepEqual([destino.repostajes[0].km, destino.repostajes[0].litros], [1500, 0]);
+});
+
+test("CSV del presupuesto: una fila por partida con lo que supone al mes y al año, y el total", () => {
+  const d = estadoVacio();
+  d.partidas.push(
+    normalizarPartida({ id: "00000000-0000-4000-8000-000000000301", nombre: "Alquiler", categoria: "Vivienda", importe: 500, recibo: true, orden: 0 }),
+    normalizarPartida({ id: "00000000-0000-4000-8000-000000000302", nombre: "Agua", categoria: "Suministros", importe: 60, frecuencia: "Trimestral", cobroAncla: "2030-02", orden: 1 }),
+    normalizarPartida({ id: "00000000-0000-4000-8000-000000000303", nombre: "Academia", categoria: "Deporte", frecuencia: "Meses concretos", calendario: [{ mes: 9, importe: 25 }, { mes: 1, importe: 40 }], orden: 2 }),
+    normalizarPartida({ id: "00000000-0000-4000-8000-000000000304", nombre: "Antigua", categoria: "Otros", importe: 10, activa: false, orden: 3 }),
+  );
+  const filas = exportarPresupuestoCSV(d).replace(/^﻿/, "").split("\r\n");
+  assert.equal(filas[0], "Categoría;Partida;Frecuencia;Importe;Al mes;Al año;Recibo;Cobros;Del coche;Archivada");
+  assert.equal(filas[1], "Vivienda;Alquiler;Mensual;500,00;500,00;6000,00;Sí;;;");
+  assert.equal(filas[2], "Suministros;Agua;Trimestral;60,00;20,00;240,00;No;Desde feb 2030;;");
+  assert.equal(filas[3], "Deporte;Academia;Meses concretos;65,00;5,42;65,00;No;ene 40,00 · sep 25,00;;");
+  assert.equal(filas[4], "Otros;Antigua;Mensual;10,00;10,00;120,00;No;;;Sí", "las archivadas, al final y sin sumar");
+  assert.equal(filas[5], "Total;;;;525,42;6305,00;;;;");
 });
