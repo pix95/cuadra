@@ -1,7 +1,7 @@
 // Ventanas que suben desde abajo: sueldo, partidas, objetivos, avisos, recibos, ajustes…
 import { Fragment, useMemo, useRef, useState } from "react";
 import { Check, X, Scale, Search, Download, Upload, FileJson, TriangleAlert, Info, CircleAlert, ChevronRight, Archive, ArchiveRestore, Trash2, Plus, CalendarClock, RefreshCw, LogOut, Smartphone, Target } from "lucide-react";
-import { exportarCSV } from "../../shared/csv.js";
+import { exportarCSV, exportarPresupuestoCSV } from "../../shared/csv.js";
 import { useDatos, useUI } from "../store.jsx";
 import { Hoja, CampoImporte, Interruptor, Barra, BarraRayas } from "../components/comunes.jsx";
 import { Ficha, Icono, ICONOS, ICONOS_OBJETIVO, colorCategoria } from "../lib/iconos.jsx";
@@ -898,6 +898,9 @@ export function HojaAjustes({ cerrar }) {
       <div className="botones-col">
         <button type="button" className="btn" onClick={() => descargar(`cuadra-movimientos-${hoy}.csv`, exportarCSV(db), "text/csv;charset=utf-8")}>
           <Download size={16} /> Exportar movimientos (CSV para Excel)
+        </button>
+        <button type="button" className="btn" onClick={() => descargar(`cuadra-presupuesto-${hoy}.csv`, exportarPresupuestoCSV(db), "text/csv;charset=utf-8")}>
+          <Download size={16} /> Exportar presupuesto (CSV para Excel)
         </button>
         <button type="button" className="btn" onClick={() => descargar(`cuadra-copia-${hoy}.json`, JSON.stringify(db, null, 2), "application/json")}>
           <FileJson size={16} /> Descargar copia completa

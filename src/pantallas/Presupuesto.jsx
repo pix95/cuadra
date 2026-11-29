@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Settings2, Plus, ChevronDown, Banknote, PiggyBank } from "lucide-react";
+import { Settings, Plus, ChevronDown, Banknote, PiggyBank } from "lucide-react";
 import { useDatos, useUI } from "../store.jsx";
 import { Cifra } from "../components/comunes.jsx";
 import { Ficha, colorCategoria } from "../lib/iconos.jsx";
@@ -31,7 +31,7 @@ export default function Presupuesto() {
           <em>Tu</em> presupuesto
         </h1>
         <button type="button" className="boton-redondo" onClick={() => ui.abrir("ajustes")} aria-label="Ajustes y datos">
-          <Settings2 size={20} />
+          <Settings size={20} />
         </button>
       </header>
 
