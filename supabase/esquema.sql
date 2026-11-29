@@ -128,6 +128,11 @@ create table if not exists public.vehiculos (
   creado timestamptz not null default now(),
   updated_at timestamptz not null default now()
 );
+-- Ficha del vehículo (opcional)
+alter table public.vehiculos add column if not exists marca text not null default '';
+alter table public.vehiculos add column if not exists modelo text not null default '';
+alter table public.vehiculos add column if not exists matricula text not null default '';
+alter table public.vehiculos add column if not exists anio integer;
 
 create table if not exists public.repostajes (
   id uuid primary key,

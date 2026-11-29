@@ -351,6 +351,15 @@ function validarVehiculo(b, d, base = {}) {
     }
   }
   if ("activo" in b || !base.id) v.activo = b.activo !== false;
+  // Ficha (opcional): marca, modelo, matrícula y año
+  if ("marca" in b || !base.id) v.marca = texto(b.marca, "La marca", { max: 40 });
+  if ("modelo" in b || !base.id) v.modelo = texto(b.modelo, "El modelo", { max: 40 });
+  if ("matricula" in b || !base.id) v.matricula = texto(b.matricula, "La matrícula", { max: 15 }).toUpperCase();
+  if ("anio" in b || !base.id) {
+    const a = b.anio == null || b.anio === "" ? null : Number(b.anio);
+    if (a != null && !(Number.isInteger(a) && a >= 1900 && a <= new Date().getFullYear() + 1)) falla("El año no es válido.");
+    v.anio = a;
+  }
   return v;
 }
 

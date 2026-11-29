@@ -36,6 +36,8 @@ const aFila = {
   vehiculos: (v) => ({
     id: v.id, nombre: v.nombre, combustible: v.combustible, km_iniciales: v.kmIniciales, partida_combustible: v.partidaCombustible,
     partida_mantenimiento: v.partidaMantenimiento, activo: v.activo, creado: v.creado,
+    // La ficha solo se envía si tiene datos: así no falla antes de ejecutar esquema.sql
+    ...(v.marca || v.modelo || v.matricula || v.anio ? { marca: v.marca || "", modelo: v.modelo || "", matricula: v.matricula || "", anio: v.anio ?? null } : {}),
   }),
   repostajes: (r) => ({
     id: r.id, vehiculo_id: r.vehiculoId, fecha: r.fecha, km: r.km, litros: r.litros, importe: r.importe, lleno: r.lleno,
@@ -57,6 +59,7 @@ const deFila = {
     id: f.id, nombre: f.nombre || "Mi coche", combustible: f.combustible || "gasolina", kmIniciales: num(f.km_iniciales) || 0,
     partidaCombustible: f.partida_combustible ?? null, partidaMantenimiento: f.partida_mantenimiento ?? null, activo: f.activo !== false,
     creado: f.creado || f.updated_at || null,
+    marca: f.marca || "", modelo: f.modelo || "", matricula: f.matricula || "", anio: f.anio == null ? null : num(f.anio),
   }),
   repostajes: (f) => ({
     id: f.id, vehiculoId: f.vehiculo_id, fecha: String(f.fecha).slice(0, 10), km: num(f.km), litros: num(f.litros), importe: num(f.importe),

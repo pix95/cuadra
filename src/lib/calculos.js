@@ -794,6 +794,8 @@ export function costeCoche(db, v, hoy = hoyISO()) {
   const trasLectura = (lista) => r2(sum(lista.filter((m) => km.desde && m.fecha > km.desde), (m) => m.importe));
   const cKm = trasLectura(gc);
   const mKm = trasLectura(gm);
+  // Sin gasto después de la primera lectura no hay coste por km (no 0 €/km)
+  const hayKm = km.km > 0 && cKm + mKm > 0;
   return {
     combustible,
     mantenimiento,
@@ -801,8 +803,8 @@ export function costeCoche(db, v, hoy = hoyISO()) {
     partidas,
     fijos,
     alMes: r2((combustible + mantenimiento) / meses + fijos),
-    porKmCombustible: km.km > 0 ? Math.round((cKm / km.km) * 1000) / 1000 : null,
-    porKmTotal: km.km > 0 ? Math.round(((cKm + mKm) / km.km) * 1000) / 1000 : null,
+    porKmCombustible: hayKm && cKm > 0 ? Math.round((cKm / km.km) * 1000) / 1000 : null,
+    porKmTotal: hayKm ? Math.round(((cKm + mKm) / km.km) * 1000) / 1000 : null,
     km,
   };
 }
@@ -892,6 +894,25 @@ export function resumenCoche(db, v, hoy = hoyISO()) {
     recordatorios: recordatoriosCoche(db, v, hoy),
     kmHoy: kmEstimados(db, v, hoy),
     combustibleMes: combustibleMes(db, v, mesEnCurso(db, hoy)),
+  };
+}
+
+// Ficha del vehículo: sus datos y lo que lleva apuntado desde que está en Cuadra
+export function fichaCoche(db, v, hoy = hoyISO()) {
+  const reps = repostajesDe(db, v.id);
+  const mants = mantenimientosDe(db, v.id);
+  const actuales = kmActuales(db, v);
+  const ultimaLectura = lecturasKm(db, v).filter((l) => l.km === actuales).pop() || null;
+  return {
+    titulo: [v.marca, v.modelo].filter(Boolean).join(" "),
+    antiguedad: v.anio ? Math.max(0, Number(hoy.slice(0, 4)) - v.anio) : null,
+    alta: v.creado ? String(v.creado).slice(0, 10) : null,
+    kmActuales: actuales,
+    fechaKm: ultimaLectura?.fecha ?? null,
+    kmHoy: kmEstimados(db, v, hoy),
+    kmEnCuadra: Math.max(0, actuales - (v.kmIniciales || 0)),
+    repostajes: { n: reps.length, total: r2(sum(reps, (r) => r.importe)), ultimo: reps[reps.length - 1] || null },
+    mantenimientos: { n: mants.length, total: r2(sum(mants, (m) => m.importe)), ultimo: mants[mants.length - 1] || null },
   };
 }
 

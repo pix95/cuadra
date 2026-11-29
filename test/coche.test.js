@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 import { op, estadoVacio, normalizarPartida, OBJETIVO_FIJO } from "../shared/modelo.js";
 import {
   tramosConsumo, consumoMedio, euros100Medio, euros100Aprox, avisoConsumo, kmRecorridos, kmEstimados, costeCoche, preciosLitro, estadoRecordatorio,
-  recordatoriosCoche, siguienteRecordatorio, combustibleMes, alertas,
+  recordatoriosCoche, siguienteRecordatorio, combustibleMes, alertas, fichaCoche,
 } from "../src/lib/calculos.js";
 
 let n = 0;
@@ -220,4 +220,34 @@ test("sin depósitos llenos: media aproximada con todo lo pagado entre los km", 
   // (30 + 34) € / 800 km: el primero solo marca desde dónde se cuenta
   assert.equal(euros100Aprox(rs, "2030-03-01"), 8);
   assert.equal(euros100Aprox(rs.slice(0, 1), "2030-03-01"), null, "con uno solo no hay media");
+});
+
+// ---------- Ficha del vehículo ----------
+test("ficha: marca, modelo, matrícula (en mayúsculas) y año; el año tiene que ser válido", () => {
+  const { d, v } = cocheConDatos();
+  op.actualizarVehiculo(d, v.id, { marca: "Marca inventada", modelo: "Modelo X", matricula: "0000 xyz", anio: 2015 });
+  assert.deepEqual([v.marca, v.modelo, v.matricula, v.anio], ["Marca inventada", "Modelo X", "0000 XYZ", 2015]);
+  assert.throws(() => op.actualizarVehiculo(d, v.id, { anio: 1800 }), /año/);
+  op.actualizarVehiculo(d, v.id, { anio: "" });
+  assert.equal(v.anio, null);
+});
+
+test("ficha: km actuales, km en Cuadra, repostajes y mantenimientos", () => {
+  const { d, v } = cocheConDatos();
+  repostar(d, v, "2030-01-31", 10800, 0, 60);
+  repostar(d, v, "2030-03-02", 11600, 0, 64);
+  op.guardarGasto(d, { tipo: "gasto", partidaId: v.partidaMantenimiento, fecha: "2030-03-05", importe: 90 }, { mantenimiento: { vehiculoId: v.id, tipo: "aceite", km: 11650 } });
+  op.actualizarVehiculo(d, v.id, { anio: 2020 });
+  const f = fichaCoche(d, v, "2030-03-10");
+  assert.deepEqual([f.kmActuales, f.fechaKm, f.kmEnCuadra, f.antiguedad], [11650, "2030-03-05", 1650, 10]);
+  assert.deepEqual([f.repostajes.n, f.repostajes.total, f.mantenimientos.n, f.mantenimientos.total], [2, 124, 1, 90]);
+});
+
+test("coste por km: sin gastos después de la primera lectura es «—», no 0 €/km", () => {
+  const { d, v } = cocheConDatos();
+  repostar(d, v, "2030-01-01", 10300, 0, 50); // el mismo día que se creó el coche
+  op.actualizarVehiculo(d, v.id, {});
+  const c = costeCoche(d, v, "2030-01-25");
+  assert.equal(c.porKmCombustible, null);
+  assert.equal(c.porKmTotal, null);
 });
