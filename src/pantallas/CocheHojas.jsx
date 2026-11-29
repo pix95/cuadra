@@ -1,6 +1,6 @@
 // Ventanas del coche: vehículo (y asistente), repostaje, mantenimiento y recordatorio.
 import { useState } from "react";
-import { Check, Trash2, Fuel, Wrench, Car, BellRing, Gauge, ChevronDown, Pencil, Plus } from "lucide-react";
+import { Check, Trash2, Fuel, Wrench, Car, BellRing, Gauge, ChevronDown, Pencil, Plus, IdCard } from "lucide-react";
 import { useDatos, useUI } from "../store.jsx";
 import { Hoja, CampoImporte, Interruptor, Segmentado } from "../components/comunes.jsx";
 import {
@@ -195,18 +195,21 @@ export function HojaFichaCoche({ vehiculoId, cerrar }) {
         </button>
       }
     >
-      {v.matricula && (
-        <div className="matricula" aria-label={`Matrícula ${v.matricula}`}>
-          <span className="matricula-ue">E</span>
-          <b>{v.matricula}</b>
-        </div>
-      )}
       {sinFicha && (
         <button type="button" className="tarjeta coche-vacio ficha-vacia" onClick={editar}>
           <Plus size={18} /> Añade la marca, el modelo, la matrícula y el año
         </button>
       )}
       <dl className="ficha-coche">
+        {/* La matrícula, como un dato más pero a lo ancho */}
+        {v.matricula && (
+          <div className="ficha-ancha">
+            <dt>
+              <IdCard size={14} /> Matrícula
+            </dt>
+            <dd className="ficha-matricula">{v.matricula}</dd>
+          </div>
+        )}
         {dato("Marca", v.marca || null)}
         {dato("Modelo", v.modelo || null)}
         {dato("Año", v.anio || null, f.antiguedad != null ? ` · ${f.antiguedad === 0 ? "este año" : f.antiguedad === 1 ? "1 año" : `${f.antiguedad} años`}` : null)}

@@ -3733,6 +3733,7 @@ button.recibo-ok:active {
     grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
     grid-template-areas:
       "tit tit"
+      "volver volver"
       "coste recordatorios"
       "aviso recordatorios"
       "acciones recordatorios"
@@ -3741,12 +3742,16 @@ button.recibo-ok:active {
       "precio historial"
       "ajustes historial"
       ". historial";
-    grid-template-rows: auto auto auto auto auto auto auto auto 1fr;
+    grid-template-rows: auto auto auto auto auto auto auto auto auto 1fr;
     column-gap: 36px;
     align-items: start;
   }
   .coche > .titular {
     grid-area: tit;
+  }
+  .ac-volver {
+    grid-area: volver;
+    justify-self: start;
   }
   .ac-coste {
     grid-area: coste;
@@ -4253,29 +4258,18 @@ button.recibo-ok:active {
   width: 100%;
   margin: 0 0 14px;
 }
-/* Matrícula con su franja azul */
-.matricula {
-  display: inline-flex;
-  align-items: stretch;
-  margin: 0 0 14px;
-  border-radius: 8px;
-  overflow: hidden;
-  border: 2px solid #1d1d1d;
-  background: #f4f4f0;
-  color: #111;
+
+/* Ficha del coche: la matrícula ocupa toda la fila */
+.ficha-coche .ficha-ancha {
+  grid-column: 1 / -1;
 }
-.matricula-ue {
-  display: grid;
-  place-items: end center;
-  padding: 0 6px 3px;
-  background: #1f4fbf;
-  color: #fff;
-  font-size: 11px;
-  font-weight: 700;
+.ficha-coche dt svg {
+  vertical-align: -2px;
 }
-.matricula b {
-  padding: 4px 14px;
-  font-size: 22px;
-  letter-spacing: 0.08em;
-  font-variant-numeric: tabular-nums;
+.ficha-coche .ficha-matricula {
+  font-size: 19px;
+  letter-spacing: 0.1em;
+}
+.coche > .ac-volver {
+  margin: -6px 0 10px -4px;
 }

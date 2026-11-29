@@ -30,9 +30,6 @@ export default function Coche() {
 
   return (
     <div className="coche">
-      <button type="button" className="volver" onClick={() => ui.irA("areas", {}, area)}>
-        <ChevronLeft size={16} /> {area}
-      </button>
       <header className="titular">
         <h1>
           <em>{db.vehiculos.length > 1 ? v.nombre : "Tu coche"}</em>
@@ -41,6 +38,10 @@ export default function Coche() {
           <Settings size={20} />
         </button>
       </header>
+      {/* Volver a su área, justo debajo del título */}
+      <button type="button" className="volver ac-volver" onClick={() => ui.irA("areas", {}, area)}>
+        <ChevronLeft size={16} /> {area}
+      </button>
 
       {/* 1. Lo que cuesta */}
       {/* Al tocarla se abre la ficha del coche */}
