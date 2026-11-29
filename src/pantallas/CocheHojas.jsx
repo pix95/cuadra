@@ -1,11 +1,11 @@
 // Ventanas del coche: vehículo (y asistente), repostaje, mantenimiento y recordatorio.
 import { useState } from "react";
-import { Check, Trash2, Fuel, Wrench, Car, BellRing } from "lucide-react";
+import { Check, Trash2, Fuel, Wrench, Car, BellRing, Gauge, ChevronDown } from "lucide-react";
 import { useDatos, useUI } from "../store.jsx";
 import { Hoja, CampoImporte, Interruptor, Segmentado } from "../components/comunes.jsx";
 import {
   ordenar, esMensual, vehiculoPrincipal, kmEstimados, ahorradoObjetivo, OBJETIVO_FIJO, recordatorioDeMantenimiento, siguienteRecordatorio,
-  nombreRecordatorio, NOMBRES_RECORDATORIO, repostajesDe, mesParaFecha, mesDe,
+  nombreRecordatorio, NOMBRES_RECORDATORIO, repostajesDe, mesParaFecha, mesDe, tramosConsumo,
 } from "../lib/calculos.js";
 import { COMBUSTIBLES, TIPOS_MANTENIMIENTO } from "../../shared/modelo.js";
 import { eur, parseImporte, aInput, hoyISO, fechaCorta, r2 } from "../lib/formato.js";
@@ -93,7 +93,7 @@ export function HojaVehiculo({ vehiculo = null, asistente = false, cerrar }) {
       subtitulo={
         vehiculo
           ? "Nombre, combustible y en qué partidas de Cuadra se apuntan sus gastos."
-          : "Tres datos y listo. El consumo aparece a partir del segundo repostaje con el depósito lleno."
+          : "Tres datos y listo. Desde el segundo repostaje verás lo que gastas cada 100 km."
       }
       onCerrar={cerrar}
       pie={
@@ -132,6 +132,8 @@ export function HojaVehiculo({ vehiculo = null, asistente = false, cerrar }) {
 }
 
 // ---------- Repostar ----------
+// Lo mínimo: lo que has pagado y los km. Fecha, litros, depósito lleno y
+// gasolinera van en «Más datos» por si los quieres apuntar.
 export function HojaRepostaje({ repostaje = null, vehiculoId, cerrar }) {
   const { db, acc } = useDatos();
   const ui = useUI();
@@ -139,33 +141,43 @@ export function HojaRepostaje({ repostaje = null, vehiculoId, cerrar }) {
   const mov = repostaje?.movimientoId ? db.movimientos.find((m) => m.id === repostaje.movimientoId) : null;
   const u = unidad(v);
   const [importe, setImporte] = useState(repostaje ? aInput(repostaje.importe) : "");
-  const [litros, setLitros] = useState(repostaje ? aInput(repostaje.litros) : "");
-  const [km, setKm] = useState(kmInput(repostaje ? repostaje.km : kmEstimados(db, v)));
+  const [litros, setLitros] = useState(repostaje?.litros > 0 ? aInput(repostaje.litros) : "");
+  const [km, setKm] = useState(kmInput(repostaje ? repostaje.km : null));
   const [lleno, setLleno] = useState(repostaje ? repostaje.lleno : true);
   const [fecha, setFecha] = useState(repostaje?.fecha || hoyISO());
   const [gasolinera, setGasolinera] = useState(repostaje?.gasolinera || "");
+  // Al corregir uno que ya tiene esos datos, se ven sin tener que abrir
+  const [mas, setMas] = useState(Boolean(repostaje && (repostaje.litros > 0 || repostaje.gasolinera || !repostaje.lleno || repostaje.fecha !== hoyISO())));
   const [error, setError] = useState("");
   const [borrar, setBorrar] = useState(false);
   const imp = parseImporte(importe);
   const lit = parseImporte(litros);
+  const kmN = leerKm(km);
   const precio = imp > 0 && lit > 0 ? imp / lit : null;
-  const ultimas = [...new Set(repostajesDe(db, v.id).reverse().map((r) => r.gasolinera).filter(Boolean))].slice(0, 4);
+  const otros = repostajesDe(db, v.id).filter((r) => r.id !== repostaje?.id);
+  const ultimas = [...new Set([...otros].reverse().map((r) => r.gasolinera).filter(Boolean))].slice(0, 4);
+  // La última lectura del cuentakilómetros (para orientarte, no se rellena sola)
+  const previo = [...otros].filter((r) => r.fecha <= fecha).pop() || null;
+  const ultimaKm = previo ? { km: previo.km, fecha: previo.fecha } : { km: v.kmIniciales || 0, fecha: null };
+  // Lo que saldrá de este repostaje: km desde el anterior y euros cada 100 km
+  const tramo = imp > 0 && kmN != null ? tramosConsumo([...otros, { id: "_nuevo", fecha, km: kmN, litros: lit > 0 ? lit : 0, importe: imp, lleno }]).find((t) => t.id === "_nuevo") : null;
+  const kmAtras = kmN != null && previo && kmN < previo.km;
 
   async function guardar() {
     if (!db.partidas.some((p) => p.id === v.partidaCombustible)) return setError("Elige la partida del combustible en los ajustes del coche.");
     if (!(imp > 0)) return setError("Escribe cuánto has pagado.");
-    if (!(lit > 0)) return setError(`Escribe los ${u === "l" ? "litros" : "kWh"}.`);
-    if (leerKm(km) == null) return setError("Escribe los km del cuentakilómetros.");
+    if (kmN == null) return setError("Escribe los km que marca el cuentakilómetros.");
+    if (litros.trim() && !(lit > 0)) return setError(`Los ${u === "l" ? "litros" : "kWh"} deben ser un número, por ejemplo 40.`);
     // Cuenta para el mes siguiente si su nómina ya había entrado (como en Apuntar)
     const mes = mesParaFecha(db, fecha, mov ? mesDe(mov) : null);
     const b = { ...(mov || {}), tipo: "gasto", partidaId: mov?.partidaId || v.partidaCombustible, fecha, mes, importe: imp, concepto: gasolinera.trim() || (mov?.concepto ?? "") };
     try {
       const r = await acc.guardarGasto(b, {
         desdeHucha: Boolean(mov?.enlace),
-        repostaje: { ...(repostaje ? { id: repostaje.id } : {}), vehiculoId: v.id, km: leerKm(km), litros: lit, lleno, gasolinera: gasolinera.trim() },
+        repostaje: { ...(repostaje ? { id: repostaje.id } : {}), vehiculoId: v.id, km: kmN, litros: lit > 0 ? lit : 0, lleno, gasolinera: gasolinera.trim() },
       });
       cerrar();
-      const txt = `${eur(imp)} · ${num(lit, 2)} ${u} a ${num(precio, 3)} €/${u}`;
+      const txt = [eur(imp), tramo ? `${kmTxt(tramo.km)} · ${num(tramo.euros100)} €/100 km` : kmTxt(kmN)].join(" · ");
       if (mov) ui.avisar(`Repostaje actualizado: ${txt}`, { texto: "Deshacer", fn: () => acc.restaurarMovimientos(r.deshacer.antes, r.deshacer.quitar) });
       else ui.avisar(`Repostaje apuntado: ${txt}`, { texto: "Deshacer", fn: () => acc.borrarMovimiento(r.id) });
     } catch (e) {
@@ -184,10 +196,12 @@ export function HojaRepostaje({ repostaje = null, vehiculoId, cerrar }) {
     }
   }
 
+  const resumenMas = [fecha === hoyISO() ? "Hoy" : fechaCorta(fecha), lleno ? "depósito lleno" : "parcial", lit > 0 && `${num(lit, 2)} ${u}`, gasolinera.trim()].filter(Boolean).join(" · ");
+
   return (
     <Hoja
       titulo={repostaje ? "Repostaje" : "Repostar"}
-      subtitulo={`${v.nombre}: se apunta también como gasto en ${db.partidas.find((p) => p.id === v.partidaCombustible)?.nombre || "la partida del combustible"}.`}
+      subtitulo={`${v.nombre} · se apunta como gasto en ${db.partidas.find((p) => p.id === v.partidaCombustible)?.nombre || "la partida del combustible"}.`}
       onCerrar={cerrar}
       pie={
         <>
@@ -208,41 +222,65 @@ export function HojaRepostaje({ repostaje = null, vehiculoId, cerrar }) {
           guardar();
         }}
       >
-        <CampoImporte grande autoFocus={!repostaje} etiqueta="Importe" valor={importe} onCambio={setImporte} placeholder="0,00" />
-        <div className="campos-2">
-          <label className="campo">
-            <span>{u === "l" ? "Litros" : "kWh"}</span>
-            <input inputMode="decimal" value={litros} onChange={(e) => setLitros(e.target.value)} placeholder="0,00" />
-          </label>
-          <label className="campo">
-            <span>Km del cuentakilómetros</span>
-            <input inputMode="numeric" value={km} onChange={(e) => setKm(e.target.value.replace(/[^\d.]/g, ""))} placeholder="0" />
-          </label>
-        </div>
+        <CampoImporte grande autoFocus={!repostaje} etiqueta="¿Cuánto has pagado?" valor={importe} onCambio={setImporte} placeholder="0,00" />
+        <label className="campo repostaje-km">
+          <span>Km que marca el cuentakilómetros</span>
+          <input inputMode="numeric" value={km} onChange={(e) => setKm(e.target.value.replace(/[^\d.]/g, ""))} placeholder={`Ej.: ${(ultimaKm.km || 85000).toLocaleString("es-ES")}`} />
+          <small className="ayuda">
+            {ultimaKm.fecha ? `El último repostaje: ${kmTxt(ultimaKm.km)}, ${fechaCorta(ultimaKm.fecha)}.` : `Al crear el coche: ${kmTxt(ultimaKm.km)}.`}
+          </small>
+        </label>
         <button type="submit" hidden />
       </form>
-      <p className={`aviso-linea ${precio ? "ok" : ""}`}>
-        {precio ? `Precio: ${num(precio, 3)} €/${u}` : `El precio por ${u === "l" ? "litro" : "kWh"} sale al escribir el importe y los ${u === "l" ? "litros" : "kWh"}.`}
-        {!repostaje && leerKm(km) === kmEstimados(db, v) && " · Km propuestos con tu media: revísalos."}
-      </p>
-      <Interruptor activo={lleno} onCambio={setLleno} etiqueta="Depósito lleno" descripcion="Para el consumo de lleno a lleno. Desmárcalo si solo has echado un poco." />
-      <div className="campos-2">
-        <label className="campo">
-          <span>Fecha</span>
-          <input type="date" value={fecha} onChange={(e) => e.target.value && setFecha(e.target.value)} />
-        </label>
-        <label className="campo">
-          <span>Gasolinera (opcional)</span>
-          <input value={gasolinera} maxLength={60} onChange={(e) => setGasolinera(e.target.value)} placeholder="Dónde" />
-        </label>
-      </div>
-      {ultimas.length > 0 && (
-        <div className="chips">
-          {ultimas.map((g) => (
-            <button key={g} type="button" className="chip" aria-pressed={g === gasolinera} onClick={() => setGasolinera(g)}>
-              {g}
-            </button>
-          ))}
+
+      {kmAtras ? (
+        <p className="aviso-linea">Son menos km que en el repostaje anterior ({kmTxt(previo.km)}). Revisa el número.</p>
+      ) : tramo ? (
+        <p className="aviso-linea ok repostaje-tramo">
+          <Gauge size={16} />
+          <span>
+            <b>{kmTxt(tramo.km)}</b> desde el último repostaje · <b>{num(tramo.euros100)} €</b> cada 100 km
+            {tramo.consumo != null && ` · ${num(tramo.consumo)} ${u}/100 km`}
+          </span>
+        </p>
+      ) : (
+        imp > 0 && kmN != null && !previo && <p className="aviso-linea">Es el primero: desde el siguiente repostaje verás lo que gastas cada 100 km.</p>
+      )}
+
+      <button type="button" className="mas-datos" aria-expanded={mas} onClick={() => setMas(!mas)}>
+        <span>
+          <b>Más datos</b> <small>(opcional)</small>
+          <small className="mas-datos-resumen">{resumenMas}</small>
+        </span>
+        <ChevronDown size={18} className={mas ? "girado" : ""} />
+      </button>
+      {mas && (
+        <div className="mas-datos-cuerpo">
+          <div className="campos-2">
+            <label className="campo">
+              <span>Fecha</span>
+              <input type="date" value={fecha} onChange={(e) => e.target.value && setFecha(e.target.value)} />
+            </label>
+            <label className="campo">
+              <span>{u === "l" ? "Litros" : "kWh"}</span>
+              <input inputMode="decimal" value={litros} onChange={(e) => setLitros(e.target.value)} placeholder="Opcional" />
+            </label>
+          </div>
+          {precio && <p className="ayuda">Precio: {num(precio, 3)} €/{u}</p>}
+          <Interruptor activo={lleno} onCambio={setLleno} etiqueta="Depósito lleno" descripcion="Desmárcalo si solo has echado un poco: se sumará al siguiente repostaje para calcular bien lo que gastas." />
+          <label className="campo">
+            <span>Gasolinera</span>
+            <input value={gasolinera} maxLength={60} onChange={(e) => setGasolinera(e.target.value)} placeholder="Dónde" />
+          </label>
+          {ultimas.length > 0 && (
+            <div className="chips">
+              {ultimas.map((g) => (
+                <button key={g} type="button" className="chip" aria-pressed={g === gasolinera} onClick={() => setGasolinera(g)}>
+                  {g}
+                </button>
+              ))}
+            </div>
+          )}
         </div>
       )}
       {error && <p className="error">{error}</p>}

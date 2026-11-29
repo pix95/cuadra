@@ -67,8 +67,8 @@ export default function Coche() {
             <dd>{res.coste.porKmTotal != null ? `${num(res.coste.porKmTotal, 3)} €/km` : "—"}</dd>
           </div>
           <div>
-            <dt>Consumo</dt>
-            <dd>{res.consumo != null ? `${num(res.consumo)} ${u}/100` : "—"}</dd>
+            <dt>Cada 100 km</dt>
+            <dd>{res.euros100 != null ? `${num(res.euros100)} €/100 km` : "—"}</dd>
           </div>
           <div>
             <dt>Km al mes</dt>
@@ -83,9 +83,9 @@ export default function Coche() {
           <TriangleAlert size={20} />
           <p>
             <b>
-              Consumo alto: {num(res.aviso.ultimo.consumo)} {u}/100 km en el último tramo
+              Gasto alto: {num(res.aviso.valor)} {res.aviso.unidad === "litros" ? u : "€"}/100 km en el último tramo
             </b>
-            Un {Math.round(res.aviso.exceso)} % más que tu media ({num(res.aviso.media)}). Puede ser la conducción, la presión de las ruedas o una avería.
+            Un {Math.round(res.aviso.exceso)} % más que tu media ({num(res.aviso.media)}). Puede ser la conducción, la presión de las ruedas, una avería{res.aviso.unidad === "litros" ? "" : " o que ha subido el precio"}.
           </p>
         </div>
       )}
@@ -156,24 +156,28 @@ export default function Coche() {
       {/* 4. Consumo */}
       <section className="tarjeta ac-consumo">
         <div className="tarjeta-cab">
-          <h2>Consumo por tramo</h2>
-          {res.consumo != null && <span className="tenue">Media {num(res.consumo)} {u}/100 km</span>}
+          <h2>Gasto cada 100 km</h2>
+          {res.euros100 != null && (
+            <span className="tenue">
+              Media {num(res.euros100)} €{res.consumo != null && ` · ${num(res.consumo)} ${u}`}
+            </span>
+          )}
         </div>
         {res.tramos.length ? (
           <>
-            <p className="ayuda tenue grafico-nota">De lleno a lleno: los litros que caben entre dos repostajes con el depósito lleno, entre los km recorridos.</p>
+            <p className="ayuda tenue grafico-nota">Lo que pagas de combustible por cada 100 km, de un repostaje al siguiente: lo que pagaste entre los km recorridos.</p>
             <GraficoBarras
-              datos={res.tramos.slice(-12).map((t) => ({ clave: `${t.hasta}-${t.kmHasta}`, valor: t.consumo, titulo: `${fechaCorta(t.hasta)} · ${kmTxt(t.km)}` }))}
-              media={res.consumo}
+              datos={res.tramos.slice(-12).map((t) => ({ clave: `${t.hasta}-${t.kmHasta}`, valor: t.euros100, titulo: `${fechaCorta(t.hasta)} · ${kmTxt(t.km)}` }))}
+              media={res.euros100}
               alto={120}
-              minimo={Math.max(0, Math.min(...res.tramos.slice(-12).map((t) => t.consumo)) * 0.75)}
-              formato={(x) => `${num(x)} ${u}/100`}
+              minimo={Math.max(0, Math.min(...res.tramos.slice(-12).map((t) => t.euros100)) * 0.75)}
+              formato={(x) => `${num(x)} €/100 km`}
               etiquetas={(d) => fechaCorta(d.clave.slice(0, 10))}
             />
           </>
         ) : (
-          <Vacio titulo="Aún no hay consumo" icono={<Gauge size={22} />}>
-            Aparece a partir del segundo repostaje con el depósito lleno.
+          <Vacio titulo="Aún no hay datos" icono={<Gauge size={22} />}>
+            Aparece a partir del segundo repostaje: solo hace falta lo que pagas y los km.
           </Vacio>
         )}
       </section>
@@ -225,6 +229,7 @@ function Historial({ v, res }) {
     ...(filtro !== "rep" ? res.mantenimientos.map((m) => ({ tipo: "mant", fecha: m.fecha, x: m })) : []),
   ].sort((a, b) => b.fecha.localeCompare(a.fecha) || (b.x.km ?? 0) - (a.x.km ?? 0));
   const [ver, setVer] = useState(10);
+  const tramoDe = new Map(res.tramos.map((t) => [t.id, t]));
 
   return (
     <section className="seccion ac-historial">
@@ -251,13 +256,13 @@ function Historial({ v, res }) {
                 <span className="fila-mov-txt">
                   <b>{x.gasolinera || (x.lleno ? "Repostaje" : "Repostaje parcial")}</b>
                   <small>
-                    {fechaRelativa(x.fecha)} · {num(x.litros, 2)} {u} · {kmTxt(x.km)}
+                    {[fechaRelativa(x.fecha), x.litros > 0 && `${num(x.litros, 2)} ${u}`, kmTxt(x.km)].filter(Boolean).join(" · ")}
                     {x.lleno ? "" : " · parcial"}
                   </small>
                 </span>
                 <span className="fila-mov-imp">
                   <b>{eur(-x.importe, { signo: true })}</b>
-                  <small>{num(precioLitro(x), 3)} €/{u}</small>
+                  <small>{tramoDe.get(x.id) ? `${num(tramoDe.get(x.id).euros100)} €/100 km` : x.litros > 0 ? `${num(precioLitro(x), 3)} €/${u}` : "Repostaje"}</small>
                 </span>
               </button>
             ) : (
@@ -301,12 +306,12 @@ function Bienvenida() {
         <Car size={34} />
         <h2>Lleva el coche dentro de Cuadra</h2>
         <ul>
-          <li>Repostajes y consumo real (l/100 km)</li>
+          <li>Repostajes y lo que gastas cada 100 km</li>
           <li>Mantenimientos pagados, también desde la hucha</li>
           <li>Avisos de la ITV, la revisión y el seguro</li>
           <li>Lo que te cuesta al mes y por kilómetro</li>
         </ul>
-        <p>Solo necesito el nombre, los km que marca ahora y en qué partidas apuntas la gasolina y el taller. El consumo aparece a partir del segundo repostaje con el depósito lleno.</p>
+        <p>Solo necesito el nombre, los km que marca ahora y en qué partidas apuntas la gasolina y el taller. Para repostar basta con lo que pagas y los km.</p>
         <button type="button" className="btn btn-primario" onClick={() => ui.abrir("vehiculo", { asistente: true })}>
           <Car size={18} /> Configurar mi coche
         </button>

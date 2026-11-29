@@ -51,7 +51,7 @@ export default function Apuntar({ cerrar, tipo: tipoInicial = "gasto", movimient
   // Gasto de la partida de combustible de un vehículo: litros, km y lleno (opcionales)
   const repVinculado = movimiento ? (db.repostajes || []).find((r) => r.movimientoId === movimiento.id) || null : null;
   const [rep, setRep] = useState({
-    litros: repVinculado ? aInput(repVinculado.litros) : "",
+    litros: repVinculado?.litros > 0 ? aInput(repVinculado.litros) : "",
     km: repVinculado ? String(repVinculado.km) : "",
     lleno: repVinculado ? repVinculado.lleno : true,
   });
@@ -110,14 +110,15 @@ export default function Apuntar({ cerrar, tipo: tipoInicial = "gasto", movimient
     if (guardando) return;
     setError("");
     if (!importe) return setError("Escribe un importe con el teclado.");
-    // Repostaje: se guarda si hay litros y km; vacío, el gasto va solo
+    // Repostaje: se guarda si hay km (los litros son opcionales); vacío, el gasto va solo
     let repostaje;
     if (vehiculo) {
       const lit = parseImporte(rep.litros);
       const km = rep.km.trim() === "" ? null : Number(rep.km.replace(/\D/g, ""));
       if (rep.litros.trim() || rep.km.trim()) {
-        if (!(lit > 0) || km == null) return setError("Para guardarlo como repostaje pon los litros y los km (o deja los dos vacíos).");
-        repostaje = { ...(repVinculado ? { id: repVinculado.id } : {}), vehiculoId: vehiculo.id, litros: lit, km, lleno: rep.lleno, gasolinera: repVinculado?.gasolinera ?? concepto.trim() };
+        if (km == null) return setError("Para guardarlo como repostaje pon los km del cuentakilómetros (los litros son opcionales).");
+        if (rep.litros.trim() && !(lit > 0)) return setError("Los litros deben ser un número, por ejemplo 40.");
+        repostaje = { ...(repVinculado ? { id: repVinculado.id } : {}), vehiculoId: vehiculo.id, litros: lit > 0 ? lit : 0, km, lleno: rep.lleno, gasolinera: repVinculado?.gasolinera ?? concepto.trim() };
       } else if (repVinculado) repostaje = null;
     } else if (repVinculado) repostaje = null;
     if (tipo === "gasto" && !partida) return setError("Elige en qué partida va el gasto.");
@@ -430,8 +431,8 @@ export default function Apuntar({ cerrar, tipo: tipoInicial = "gasto", movimient
                 </div>
               )}
               <div className="apuntar-repostaje-campos">
-                <input inputMode="decimal" aria-label="Litros" placeholder={vehiculo.combustible === "electrico" ? "kWh" : "Litros"} value={rep.litros} onChange={(e) => setRep((x) => ({ ...x, litros: e.target.value }))} />
                 <input inputMode="numeric" aria-label="Km del cuentakilómetros" placeholder={`Km (≈ ${kmEstimados(db, vehiculo).toLocaleString("es-ES")})`} value={rep.km} onChange={(e) => setRep((x) => ({ ...x, km: e.target.value.replace(/[^\d.]/g, "") }))} />
+                <input inputMode="decimal" aria-label="Litros (opcional)" placeholder={vehiculo.combustible === "electrico" ? "kWh (opc.)" : "Litros (opc.)"} value={rep.litros} onChange={(e) => setRep((x) => ({ ...x, litros: e.target.value }))} />
                 <button type="button" className={`pill pill-boton ${rep.lleno ? "pill-lima" : ""}`} aria-pressed={rep.lleno} onClick={() => setRep((x) => ({ ...x, lleno: !x.lleno }))}>
                   {rep.lleno ? "Lleno" : "Parcial"}
                 </button>

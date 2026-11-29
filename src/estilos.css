@@ -4143,3 +4143,62 @@ button.recibo-ok:active {
 .categoria-pct.completo {
   color: var(--lima);
 }
+
+/* Repostar: importe y km; lo demás plegado */
+.repostaje-km input {
+  font-size: 22px;
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+}
+.repostaje-km .ayuda {
+  margin: 6px 0 0;
+}
+.repostaje-tramo {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+}
+.repostaje-tramo svg {
+  flex: 0 0 auto;
+  margin-top: 2px;
+}
+.mas-datos {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  width: 100%;
+  margin-top: 14px;
+  padding: 12px 14px;
+  border-radius: 16px;
+  border: 1px solid var(--linea-2);
+  background: var(--tarjeta-2);
+  color: var(--texto);
+  text-align: left;
+}
+.mas-datos > span {
+  min-width: 0;
+}
+.mas-datos small {
+  color: var(--texto-2);
+  font-size: 13px;
+}
+.mas-datos .mas-datos-resumen {
+  display: block;
+  margin-top: 2px;
+  color: var(--texto-3);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.mas-datos svg {
+  flex: 0 0 auto;
+  color: var(--texto-2);
+  transition: transform 0.2s ease;
+}
+.mas-datos svg.girado {
+  transform: rotate(180deg);
+}
+.mas-datos-cuerpo {
+  margin-top: 12px;
+}
