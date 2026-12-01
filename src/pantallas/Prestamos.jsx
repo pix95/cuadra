@@ -1,7 +1,7 @@
 // Préstamos: van enganchados a su partida y salen en el área de esa partida
 // (Deudas, o Vivienda si es la hipoteca), como el coche en Transporte.
 import { useState } from "react";
-import { ChevronLeft, Settings, Plus, Landmark, Scale, Trash2, Check, TriangleAlert, PartyPopper, CalendarCheck } from "lucide-react";
+import { ChevronLeft, ChevronRight, Settings, Plus, Landmark, Scale, Trash2, Check, TriangleAlert, PartyPopper, CalendarCheck } from "lucide-react";
 import { useDatos, useUI } from "../store.jsx";
 import { Hoja, CampoImporte, Interruptor, Barra, Cifra } from "../components/comunes.jsx";
 import { resumenPrestamo, cuotaFrancesa, categoriaPrestamo, ordenar, ordenCategorias } from "../lib/calculos.js";
@@ -97,7 +97,20 @@ export default function Prestamo() {
         <ChevronLeft size={16} /> {area}
       </button>
 
-      <section className="tarjeta fondo-degradado prestamo-resumen">
+      {/* Al tocarla se abren los datos del préstamo, para corregirlos */}
+      <section
+        className="tarjeta fondo-degradado prestamo-resumen tocable"
+        role="button"
+        tabIndex={0}
+        aria-label={`Cambiar los datos de ${p.nombre}`}
+        onClick={() => ui.abrir("prestamo", { prestamo: p })}
+        onKeyDown={(e) => {
+          if (e.key === "Enter" || e.key === " ") {
+            e.preventDefault();
+            ui.abrir("prestamo", { prestamo: p });
+          }
+        }}
+      >
         <small>{r.terminado ? "Préstamo pagado" : "Te queda por devolver"}</small>
         <Cifra valor={r.pendiente} className="prestamo-cifra" />
         <Barra pct={r.pct} color="#d6f772" alta />
@@ -125,6 +138,9 @@ export default function Prestamo() {
             <dd>{r.terminado ? "Nada" : plazoTxt(r.pendientes)}</dd>
           </div>
         </dl>
+        <span className="coche-ver-ficha">
+          Cambiar los datos <ChevronRight size={16} />
+        </span>
       </section>
 
       {r.terminado ? (

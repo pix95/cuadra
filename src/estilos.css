@@ -4209,10 +4209,12 @@ button.recibo-ok:active {
 }
 
 /* Coche: la tarjeta abre la ficha */
-.coche-coste.tocable {
+.coche-coste.tocable,
+.prestamo-resumen.tocable {
   cursor: pointer;
 }
-.coche-coste.tocable:focus-visible {
+.coche-coste.tocable:focus-visible,
+.prestamo-resumen.tocable:focus-visible {
   outline: 2px solid var(--rosa);
   outline-offset: 3px;
 }
