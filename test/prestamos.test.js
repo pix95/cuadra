@@ -3,7 +3,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { op, estadoVacio, normalizarPartida, migrar } from "../shared/modelo.js";
-import { cuotaFrancesa, cuadroPrestamo, resumenPrestamo, categoriaPrestamo, esAreaDePrestamos, resumenArea, areas } from "../src/lib/calculos.js";
+import { cuotaFrancesa, cuadroPrestamo, resumenPrestamo, categoriaPrestamo, esAreaDePrestamos, resumenArea, areas, prestamoDePartida } from "../src/lib/calculos.js";
 
 const base = { capital: 10000, interes: 6, cuotas: 24, primeraCuota: "2030-01-15", variable: false, revisiones: [], cuadres: [] };
 
@@ -66,6 +66,8 @@ test("préstamos: se validan y van al área de su partida (Deudas si no tiene)",
   const { r: h } = op.crearPrestamo(d, { ...base, nombre: "Hipoteca", partidaId: hipo.id, capital: 90000, cuotas: 300 });
   assert.equal(categoriaPrestamo(d, p), "Deudas");
   assert.equal(categoriaPrestamo(d, h), "Vivienda", "la hipoteca se queda en Vivienda");
+  assert.equal(prestamoDePartida(d, hipo.id), h, "la partida sabe qué préstamo paga");
+  assert.equal(prestamoDePartida(d, "00000000-0000-4000-8000-000000000499"), null);
   assert.ok(esAreaDePrestamos(d, "Deudas") && esAreaDePrestamos(d, "Vivienda"));
   assert.equal(esAreaDePrestamos(d, "Ocio"), false);
   assert.deepEqual(resumenArea(d, "Deudas", "2030-06", "2030-06-20").prestamos.map((x) => x.nombre), ["Préstamo coche"]);

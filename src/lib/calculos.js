@@ -1115,5 +1115,7 @@ export function resumenPrestamo(db, p, hoy = hoyISO()) {
 }
 
 export const categoriaPrestamo = (db, p) => db.partidas.find((x) => x.id === p.partidaId)?.categoria || "Deudas";
+// El préstamo que paga una partida (sale en su fila del presupuesto y en su hoja)
+export const prestamoDePartida = (db, partidaId) => (db.prestamos || []).find((p) => p.partidaId === partidaId) || null;
 export const prestamosDeArea = (db, cat) => (db.prestamos || []).filter((p) => categoriaPrestamo(db, p) === cat);
 export const esAreaDePrestamos = (db, cat) => prestamosDeArea(db, cat).length > 0 || /deuda|pr[eé]stamo|cr[eé]dito|financ/i.test(cat);

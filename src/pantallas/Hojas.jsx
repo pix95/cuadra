@@ -1,6 +1,6 @@
 // Ventanas que suben desde abajo: sueldo, partidas, objetivos, avisos, recibos, ajustes…
 import { Fragment, useMemo, useRef, useState } from "react";
-import { Check, X, Scale, Search, Download, Upload, FileJson, TriangleAlert, Info, CircleAlert, ChevronRight, Archive, ArchiveRestore, Trash2, Plus, CalendarClock, RefreshCw, LogOut, Smartphone, Target } from "lucide-react";
+import { Check, X, Scale, Search, Download, Upload, FileJson, TriangleAlert, Info, CircleAlert, ChevronRight, Archive, ArchiveRestore, Trash2, Plus, CalendarClock, RefreshCw, LogOut, Smartphone, Target, Landmark } from "lucide-react";
 import { exportarCSV, exportarPresupuestoCSV } from "../../shared/csv.js";
 import { useDatos, useUI } from "../store.jsx";
 import { Hoja, CampoImporte, Interruptor, Barra, BarraRayas } from "../components/comunes.jsx";
@@ -9,6 +9,7 @@ import {
   presupuestoMensual, recibosMes, alertas, ordenar, ordenCategorias, esMensual, gastosPorPartida, movsDeMes, ahorradoObjetivo,
   FRECUENCIAS, CADA, resumenMes, estadoDe, porcentaje, acumuladoAño, anual, objetivosConFijo, OBJETIVO_FIJO, AHORRO_PRINCIPAL,
   CUENTA_PRINCIPAL, cuentas, cuentaDeAjuste, recibosNoMensualesMes, huchaPeriodicos, proximosCobros, tieneCalendario, adelantadoAlBanco, mesEnCurso, mesDe, reciboHucha, partidaHuchaDuplicada,
+  prestamoDePartida, resumenPrestamo,
 } from "../lib/calculos.js";
 import { eur, parseImporte, aInput, nombreMes, mesActual, moverMes, hoyISO, diasEnMes, MESES_CORTOS, mayus, fechaCorta, mesCorto, r2 } from "../lib/formato.js";
 
@@ -191,6 +192,8 @@ export function HojaPartida({ partida = null, categoria = "", cerrar }) {
   }
   const totalUsos = partida ? r2(db.movimientos.filter((m) => m.partidaId === partida.id).reduce((s, m) => s + m.importe, 0)) : 0;
   const esDeHucha = partida && partidaHuchaDuplicada({ partidas: [{ ...partida, activa: true }] });
+  const prestamo = partida ? prestamoDePartida(db, partida.id) : null;
+  const rPrestamo = prestamo ? resumenPrestamo(db, prestamo) : null;
 
   return (
     <Hoja
@@ -245,6 +248,27 @@ export function HojaPartida({ partida = null, categoria = "", cerrar }) {
           </small>
         </span>
       </div>
+      {prestamo && (
+        <button
+          type="button"
+          className="partida-prestamo"
+          onClick={() => {
+            cerrar();
+            ui.irA("prestamo", {}, prestamo.id);
+          }}
+        >
+          <Landmark size={20} />
+          <span>
+            <b>Paga el préstamo «{prestamo.nombre}»</b>
+            <small>
+              {rPrestamo.terminado
+                ? "Ya está pagado"
+                : `Quedan ${eur(rPrestamo.pendiente)} · faltan ${rPrestamo.pendientes} de ${rPrestamo.cuotasTotales} cuotas · cuota ${eur(rPrestamo.cuota)}`}
+            </small>
+          </span>
+          <ChevronRight size={18} />
+        </button>
+      )}
       <label className="campo">
         <span>Nombre</span>
         <input type="text" maxLength={60} value={f.nombre} onChange={(e) => set("nombre")(e.target.value)} placeholder="Ej.: Seguro hogar" autoFocus={!partida} />

@@ -1,9 +1,9 @@
 import { useState } from "react";
-import { Settings, Plus, ChevronDown, Banknote, PiggyBank } from "lucide-react";
+import { Settings, Plus, ChevronDown, Banknote, PiggyBank, Landmark } from "lucide-react";
 import { useDatos, useUI } from "../store.jsx";
 import { Cifra } from "../components/comunes.jsx";
 import { Ficha, colorCategoria } from "../lib/iconos.jsx";
-import { presupuestoMensual, ordenar, ordenCategorias, esMensual, prorrateo, previstoMes } from "../lib/calculos.js";
+import { presupuestoMensual, ordenar, ordenCategorias, esMensual, prorrateo, previstoMes, prestamoDePartida, resumenPrestamo } from "../lib/calculos.js";
 import { eur, nombreMes, r2, sum } from "../lib/formato.js";
 
 export default function Presupuesto() {
@@ -131,15 +131,24 @@ export default function Presupuesto() {
 }
 
 function FilaPartida({ p, onClick }) {
+  const { db } = useDatos();
   const sub = esMensual(p)
     ? [p.recibo ? "Recibo mensual" : "Cada mes"].join("")
     : `${p.frecuencia} · ${eur(prorrateo(p))}/mes`;
+  const prestamo = prestamoDePartida(db, p.id);
+  const rp = prestamo ? resumenPrestamo(db, prestamo) : null;
   return (
     <button type="button" className="fila-partida" onClick={onClick}>
       <Ficha icono={p.icono} color={colorCategoria(p.categoria)} size={42} />
       <span className="fila-partida-txt">
         <b>{p.nombre}</b>
         <small>{sub}</small>
+        {rp && (
+          <small className="fila-partida-prestamo">
+            <Landmark size={13} /> {prestamo.nombre} ·{" "}
+            {rp.terminado ? "pagado" : `quedan ${eur(rp.pendiente, { corto: true })} · ${rp.pendientes} ${rp.pendientes === 1 ? "cuota" : "cuotas"}`}
+          </small>
+        )}
       </span>
       <span className="fila-partida-imp">
         {eur(p.importe)}
