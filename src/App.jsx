@@ -3,6 +3,7 @@ import { House, ReceiptText, Wallet, Wrench, RotateCcw } from "lucide-react";
 import { Segmentado } from "./components/comunes.jsx";
 import Coche from "./pantallas/Coche.jsx";
 import Areas from "./pantallas/Areas.jsx";
+import Prestamo, { HojaPrestamo, HojaCuadrarPrestamo } from "./pantallas/Prestamos.jsx";
 import { HojaVehiculo, HojaFichaCoche, HojaRepostaje, HojaMantenimiento, HojaRecordatorio } from "./pantallas/CocheHojas.jsx";
 import { useDatos, useUI, UIProvider } from "./store.jsx";
 import { mesEnCurso } from "./lib/calculos.js";
@@ -18,7 +19,7 @@ import Acceso from "./pantallas/Acceso.jsx";
 import { HojaNomina, HojaConfigNomina } from "./pantallas/Nomina.jsx";
 import { HojaEmpezarDeCero, HojaCuadrar, HojaAjuste, HojaCierre, HojaSueldo, HojaPartida, HojaObjetivo, HojaAlertas, HojaRecibos, HojaAjustes, HojaElegirPartida, HojaMeses, HojaConfirmar } from "./pantallas/Hojas.jsx";
 
-const PANTALLAS = { inicio: Inicio, movimientos: Movimientos, analisis: Analisis, presupuesto: Presupuesto, ahorros: Ahorros, simulador: Simulador, coche: Coche, areas: Areas };
+const PANTALLAS = { inicio: Inicio, movimientos: Movimientos, analisis: Analisis, presupuesto: Presupuesto, ahorros: Ahorros, simulador: Simulador, coche: Coche, areas: Areas, prestamo: Prestamo };
 const CAPAS = {
   apuntar: Apuntar,
   sueldo: HojaSueldo,
@@ -39,6 +40,8 @@ const CAPAS = {
   empezarDeCero: HojaEmpezarDeCero,
   vehiculo: HojaVehiculo,
   fichaCoche: HojaFichaCoche,
+  prestamo: HojaPrestamo,
+  cuadrarPrestamo: HojaCuadrarPrestamo,
   repostaje: HojaRepostaje,
   mantenimiento: HojaMantenimiento,
   recordatorio: HojaRecordatorio,
@@ -49,8 +52,8 @@ const PESTAÑAS = [
   { id: "inicio", texto: "Inicio", Icono: House, vistas: [["inicio", "Inicio"]] },
   { id: "dinero", texto: "Mi dinero", Icono: Wallet, vistas: [["presupuesto", "Presupuesto"], ["ahorros", "Ahorros"]] },
   { id: "movs", texto: "Movimientos", Icono: ReceiptText, vistas: [["movimientos", "Historial"], ["analisis", "Análisis"]] },
-  // El coche se abre dentro de Áreas (Transporte)
-  { id: "herramientas", texto: "Herramientas", Icono: Wrench, vistas: [["areas", "Áreas"], ["simulador", "Simular"]], alias: { coche: "areas" } },
+  // El coche y los préstamos se abren dentro de Áreas (Transporte, Deudas…)
+  { id: "herramientas", texto: "Herramientas", Icono: Wrench, vistas: [["areas", "Áreas"], ["simulador", "Simular"]], alias: { coche: "areas", prestamo: "areas" } },
 ];
 const pestañaDe = (vista) => PESTAÑAS.find((p) => p.vistas.some(([v]) => v === vista) || p.alias?.[vista]) || PESTAÑAS[0];
 const vistaDePestaña = (p, vista) => p.alias?.[vista] || vista;

@@ -4273,3 +4273,151 @@ button.recibo-ok:active {
 .coche > .ac-volver {
   margin: -6px 0 10px -4px;
 }
+
+/* ---------- Préstamos ---------- */
+.prestamo-tarjeta .barra {
+  margin: 2px 0;
+}
+.prestamo-resumen > small {
+  display: block;
+  color: var(--texto-sobre-degradado);
+  font-size: 14px;
+}
+.prestamo-tarjeta .vehiculo-cifra small {
+  display: block;
+  font-size: 12.5px;
+}
+.prestamo-cifra {
+  font-size: 44px;
+  margin: 4px 0 12px;
+}
+.prestamo-nota {
+  margin: 10px 0 4px;
+  font-size: 14px;
+  color: var(--texto-sobre-degradado);
+}
+.prestamo .aviso-linea {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+}
+.prestamo .aviso-linea svg {
+  flex: 0 0 auto;
+  margin-top: 2px;
+}
+.prestamo-reparto {
+  margin: 6px 0 10px;
+  color: var(--texto-2);
+}
+.prestamo-reparto b {
+  color: var(--texto);
+  font-size: 18px;
+}
+.prestamo-split {
+  display: block;
+  height: 10px;
+  border-radius: 99px;
+  overflow: hidden;
+  background: var(--melocoton);
+  margin-bottom: 8px;
+}
+.prestamo-split i {
+  display: block;
+  height: 100%;
+  background: var(--lima);
+}
+.punto {
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  margin: 0 4px 0 8px;
+}
+.punto:first-child {
+  margin-left: 0;
+}
+.punto.capital {
+  background: var(--lima);
+}
+.punto.interes {
+  background: var(--melocoton);
+}
+.prestamo-totales .tarjeta-cab {
+  margin-bottom: 12px;
+}
+.prestamo-botones {
+  display: flex;
+  gap: 10px;
+}
+.prestamo-botones .btn {
+  flex: 1;
+}
+.tabla-cuotas {
+  display: flex;
+  flex-direction: column;
+}
+.fila-cuota {
+  display: grid;
+  grid-template-columns: minmax(0, 1.3fr) repeat(3, minmax(0, 1fr));
+  gap: 8px;
+  align-items: center;
+  padding: 10px 2px;
+  border-bottom: 1px solid var(--linea);
+  font-size: 13.5px;
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+.fila-cuota > span:first-child {
+  text-align: left;
+  display: flex;
+  flex-direction: column;
+}
+.fila-cuota small {
+  color: var(--texto-3);
+  font-size: 12px;
+}
+.fila-cuota.cab {
+  font-size: 12px;
+  color: var(--texto-3);
+  padding-top: 0;
+}
+.fila-cuota.pagada {
+  opacity: 0.55;
+}
+.revisiones {
+  margin: 4px 0 10px;
+}
+.revision-fila {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+.revision-fila input {
+  flex: 1;
+  min-width: 0;
+}
+.boton-redondo.peq {
+  width: 38px;
+  height: 38px;
+  flex: 0 0 38px;
+}
+.fila-cuadre {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 8px 0;
+  border-bottom: 1px solid var(--linea);
+}
+.prestamo-plazo {
+  margin: -4px 0 10px;
+}
+.prestamo > .ac-volver {
+  margin: -6px 0 10px -4px;
+}
+@media (min-width: 900px) {
+  .prestamo {
+    max-width: 760px;
+    margin: 0 auto;
+  }
+}

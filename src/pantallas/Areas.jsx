@@ -2,13 +2,14 @@
 // Deporte…) y, al tocarla, su página: cómo va este mes, la evolución, sus
 // partidas, los próximos recibos y los últimos gastos. En el área de los
 // vehículos (Transporte), además, una tarjeta por vehículo y otra para añadir.
-import { CalendarDays, ChevronLeft, ChevronRight, Plus, Car, TriangleAlert, Lightbulb, CalendarClock, ArrowUpRight } from "lucide-react";
+import { CalendarDays, ChevronLeft, ChevronRight, Plus, Car, TriangleAlert, Lightbulb, CalendarClock, ArrowUpRight, Landmark } from "lucide-react";
+import { TarjetasPrestamos } from "./Prestamos.jsx";
 import { useDatos, useUI } from "../store.jsx";
 import { Barra, Cifra, Vacio } from "../components/comunes.jsx";
 import { GraficoBarras } from "../components/GraficoBarras.jsx";
 import { FilaMovimiento } from "../components/FilaMovimiento.jsx";
 import { Ficha, colorCategoria, iconoCategoria } from "../lib/iconos.jsx";
-import { areas, resumenArea, esAreaDeVehiculos, resumenCoche, porcentaje, esMensual, partidasFrecuentes } from "../lib/calculos.js";
+import { areas, resumenArea, esAreaDeVehiculos, esAreaDePrestamos, resumenCoche, porcentaje, esMensual, partidasFrecuentes } from "../lib/calculos.js";
 import { COMBUSTIBLES } from "../../shared/modelo.js";
 import { eur, nombreMes, mesCorto, mayus, MESES_CORTOS } from "../lib/formato.js";
 import { num, kmTxt, unidad } from "./Coche.jsx";
@@ -75,6 +76,11 @@ function TarjetaArea({ a }) {
             <Car size={14} /> {a.vehiculos.length}
           </span>
         )}
+        {a.prestamos.length > 0 && (
+          <span className="area-extra" title="Préstamos">
+            <Landmark size={14} /> {a.prestamos.length}
+          </span>
+        )}
       </div>
       <b className="area-nombre">{a.categoria}</b>
       {soloNoMensual ? (
@@ -117,6 +123,7 @@ function Area({ cat }) {
       </header>
 
       {conVehiculos && <Vehiculos a={a} />}
+      {esAreaDePrestamos(db, cat) && <TarjetasPrestamos cat={cat} prestamos={a.prestamos} />}
 
       <section className="tarjeta area-mes">
         <div className="tarjeta-cab">

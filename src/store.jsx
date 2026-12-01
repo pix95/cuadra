@@ -25,7 +25,7 @@ export function DatosProvider({ children }) {
 
 export const useDatos = () => useContext(DatosCtx);
 
-const VISTAS = ["inicio", "movimientos", "analisis", "presupuesto", "ahorros", "simulador", "coche", "areas"];
+const VISTAS = ["inicio", "movimientos", "analisis", "presupuesto", "ahorros", "simulador", "coche", "areas", "prestamo"];
 // "#/areas/Vivienda" → vista "areas" con sub "Vivienda"; "#/coche/<id>" → ese vehículo
 const leerHash = () => {
   const [v, ...resto] = location.hash.replace(/^#\/?/, "").split("/");
