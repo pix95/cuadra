@@ -66,7 +66,8 @@ export function motorServidor() {
     borrarRecordatorio: (id) => remoto("borrarRecordatorio", id),
     borrarRegistroCoche: (tabla, id) => remoto("borrarRegistroCoche", tabla, id),
     empezarDeCero: () => remoto("empezarDeCero"),
-    guardarPartida: guardarEn("partidas"),
+    // Por op: cambiar el nombre de una partida cambia el de su préstamo
+    guardarPartida: (x) => (existe("partidas", x.id) ? remoto("actualizarPartida", x.id, x) : remoto("crearPartida", x)),
     borrarPartida: (id, opciones) => remoto("borrarPartida", id, opciones),
     guardarObjetivo: guardarEn("objetivos"),
     borrarObjetivo: borrarDe("objetivos"),

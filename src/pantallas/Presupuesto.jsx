@@ -145,7 +145,7 @@ function FilaPartida({ p, onClick }) {
         <small>{sub}</small>
         {rp && (
           <small className="fila-partida-prestamo">
-            <Landmark size={13} /> {prestamo.nombre} ·{" "}
+            <Landmark size={13} /> {prestamo.nombre === p.nombre ? "Préstamo" : prestamo.nombre} ·{" "}
             {rp.terminado ? "pagado" : `quedan ${eur(rp.pendiente, { corto: true })} · ${rp.pendientes} ${rp.pendientes === 1 ? "cuota" : "cuotas"}`}
           </small>
         )}

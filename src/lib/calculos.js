@@ -170,12 +170,22 @@ export function resumenMes(db, mes, hoy = hoyISO()) {
 }
 
 // Recibos mensuales (cargos que llegan una vez al mes) y si ya están pagados
+// La partida de un préstamo sale siempre (sea recibo o no) los meses en que
+// hay cuota, con el importe de esa cuota.
 export function recibosMes(db, mes) {
   const gp = gastosPorPartida(movsDeMes(db, mes), db.partidas);
-  return ordenar(db.partidas.filter((p) => p.activa && p.recibo && esMensual(p) && p.importe > 0)).map((p) => {
+  const lista = [];
+  for (const p of ordenar(db.partidas.filter((p) => p.activa && esMensual(p)))) {
+    const pr = prestamoDePartida(db, p.id);
     const pagado = r2(gp.get(p.id) || 0);
-    return { partida: p, pagado, hecho: pagado > 0 };
-  });
+    if (pr) {
+      const filas = cuadroPrestamo(pr);
+      const fila = filas.find((f) => f.fecha.slice(0, 7) === mes);
+      if (!fila) continue;
+      lista.push({ partida: { ...p, importe: fila.cuota }, pagado, hecho: pagado > 0, cuota: { n: fila.n, de: filas.length, prestamo: pr.nombre } });
+    } else if (p.recibo && p.importe > 0) lista.push({ partida: p, pagado, hecho: pagado > 0 });
+  }
+  return lista;
 }
 
 // Recibos no mensuales que vencen en un mes según su calendario

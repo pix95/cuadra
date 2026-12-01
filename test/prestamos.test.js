@@ -3,7 +3,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { op, estadoVacio, normalizarPartida, migrar } from "../shared/modelo.js";
-import { cuotaFrancesa, cuadroPrestamo, resumenPrestamo, categoriaPrestamo, esAreaDePrestamos, resumenArea, areas, prestamoDePartida } from "../src/lib/calculos.js";
+import { cuotaFrancesa, cuadroPrestamo, resumenPrestamo, categoriaPrestamo, esAreaDePrestamos, resumenArea, areas, prestamoDePartida, recibosMes } from "../src/lib/calculos.js";
 
 const base = { capital: 10000, interes: 6, cuotas: 24, primeraCuota: "2030-01-15", variable: false, revisiones: [], cuadres: [] };
 
@@ -91,4 +91,49 @@ test("préstamos: se validan y van al área de su partida (Deudas si no tiene)",
 test("datos antiguos sin préstamos siguen funcionando", () => {
   const d = migrar({ partidas: [], movimientos: [] });
   assert.deepEqual(d.prestamos, []);
+});
+
+test("un préstamo nuevo puede crear su partida: mensual, recibo y con su nombre", () => {
+  const d = estadoVacio();
+  const { r: p, cambios } = op.crearPrestamo(d, { ...base, nombre: "Préstamo moto", nuevaPartida: { categoria: "Deudas", importe: 443.21 } });
+  const partida = d.partidas.find((x) => x.id === p.partidaId);
+  assert.ok(partida, "se ha creado la partida");
+  assert.deepEqual([partida.nombre, partida.categoria, partida.importe, partida.frecuencia, partida.recibo], ["Préstamo moto", "Deudas", 443.21, "Mensual", true]);
+  assert.deepEqual(cambios.map((c) => c.tabla), ["partidas", "prestamos"], "la partida va antes que el préstamo");
+  // Si el préstamo no es válido no se crea nada
+  assert.throws(() => op.crearPrestamo(d, { ...base, nombre: "Mal", cuotas: 0, nuevaPartida: {} }), /cuotas/);
+  assert.equal(d.partidas.length, 1);
+});
+
+test("la partida y su préstamo se llaman igual, y borrar la partida no borra el préstamo", () => {
+  const d = estadoVacio();
+  const vieja = normalizarPartida({ id: "00000000-0000-4000-8000-000000000411", nombre: "Préstamo 1", categoria: "Deudas", importe: 443.21, recibo: true });
+  d.partidas.push(vieja);
+  const { r: p, cambios } = op.crearPrestamo(d, { ...base, nombre: "Préstamo estudios", partidaId: vieja.id });
+  assert.equal(vieja.nombre, "Préstamo estudios", "la partida toma el nombre del préstamo");
+  assert.ok(cambios.some((c) => c.tabla === "partidas" && c.id === vieja.id));
+  op.actualizarPartida(d, vieja.id, { nombre: "Estudios" });
+  assert.equal(p.nombre, "Estudios", "y al revés");
+  op.actualizarPrestamo(d, p.id, { nombre: "Máster" });
+  assert.equal(vieja.nombre, "Máster");
+  // Pasar a una partida nueva y borrar la vieja
+  op.actualizarPrestamo(d, p.id, { nuevaPartida: { importe: 443.21 } });
+  assert.notEqual(p.partidaId, vieja.id);
+  const { r } = op.borrarPartida(d, p.partidaId);
+  assert.deepEqual(r.prestamos, [p.id]);
+  assert.equal(p.partidaId, null, "el préstamo sigue, sin partida");
+  assert.equal(d.prestamos.length, 1);
+});
+
+test("recibos: la cuota del préstamo sale los meses en que hay cuota, con su importe", () => {
+  const d = estadoVacio();
+  const partida = normalizarPartida({ id: "00000000-0000-4000-8000-000000000421", nombre: "Préstamo coche", categoria: "Deudas", importe: 400, recibo: false });
+  d.partidas.push(partida);
+  op.crearPrestamo(d, { ...base, nombre: "Préstamo coche", partidaId: partida.id });
+  const enero = recibosMes(d, "2030-01");
+  assert.equal(enero.length, 1, "sale aunque la partida no esté marcada como recibo");
+  assert.equal(enero[0].partida.importe, 443.21);
+  assert.deepEqual(enero[0].cuota, { n: 1, de: 24, prestamo: "Préstamo coche" });
+  assert.equal(recibosMes(d, "2029-12").length, 0, "antes de la primera cuota, no");
+  assert.equal(recibosMes(d, "2032-01").length, 0, "pagado, ya no");
 });

@@ -366,6 +366,27 @@ function validarVehiculo(b, d, base = {}) {
 }
 
 // ---------- Préstamos ----------
+// Crea la partida de un préstamo y la engancha (p.partidaId)
+function partidaDePrestamo(d, p, o = {}) {
+  const { r: partida, cambios } = op.crearPartida(d, {
+    nombre: p.nombre,
+    categoria: o.categoria || "Deudas",
+    importe: o.importe ?? 0,
+    frecuencia: "Mensual",
+    recibo: true,
+    icono: o.icono || "prestamo",
+  });
+  p.partidaId = partida.id;
+  return cambios;
+}
+// La partida de un préstamo lleva su nombre (y al revés, ver actualizarPartida)
+function nombreAPartida(d, p) {
+  const partida = d.partidas.find((x) => x.id === p.partidaId);
+  if (!partida || partida.nombre === p.nombre) return [];
+  partida.nombre = p.nombre;
+  return [subir("partidas", partida)];
+}
+
 // Capital, interés anual (TIN, en %), número de cuotas mensuales y fecha de la
 // primera. Si es variable, «revisiones» guarda el interés nuevo desde un mes;
 // «cuadres», el capital pendiente que dice el banco en una fecha.
@@ -720,15 +741,28 @@ export const op = {
   },
 
   // ---------- Préstamos ----------
+  // Con «nuevaPartida» ({ categoria, importe, icono }) crea también la partida
+  // donde se paga la cuota: mensual, recibo y con el nombre del préstamo.
   crearPrestamo(d, b = {}) {
-    const p = { ...validarPrestamo(b, d), id: idNuevo(b.id, d.prestamos), creado: typeof b.creado === "string" ? b.creado : ahora() };
+    const { nuevaPartida, ...datos } = b;
+    if (nuevaPartida) datos.partidaId = null;
+    const p = { ...validarPrestamo(datos, d), id: idNuevo(b.id, d.prestamos), creado: typeof b.creado === "string" ? b.creado : ahora() };
+    const cambios = [];
+    if (nuevaPartida) cambios.push(...partidaDePrestamo(d, p, nuevaPartida));
     d.prestamos.push(p);
-    return hecho(p, subir("prestamos", p));
+    cambios.push(subir("prestamos", p), ...nombreAPartida(d, p));
+    return hecho(p, ...cambios);
   },
   actualizarPrestamo(d, id, b = {}) {
     const actual = buscar(d.prestamos, id, "ese préstamo");
-    Object.assign(actual, validarPrestamo(b, d, actual));
-    return hecho(actual, subir("prestamos", actual));
+    const { nuevaPartida, ...datos } = b;
+    if (nuevaPartida) delete datos.partidaId;
+    const nuevo = validarPrestamo(datos, d, actual);
+    const cambios = [];
+    if (nuevaPartida) cambios.push(...partidaDePrestamo(d, nuevo, nuevaPartida));
+    Object.assign(actual, nuevo);
+    cambios.push(subir("prestamos", actual), ...nombreAPartida(d, actual));
+    return hecho(actual, ...cambios);
   },
   borrarPrestamo(d, id) {
     buscar(d.prestamos, id, "ese préstamo");
@@ -796,7 +830,13 @@ export const op = {
   actualizarPartida(d, id, b = {}) {
     const actual = buscar(d.partidas, id, "esa partida");
     Object.assign(actual, normalizarPartida(validarPartida(b, actual)));
-    return hecho(actual, subir("partidas", actual));
+    const cambios = [subir("partidas", actual)];
+    // Si paga un préstamo, el préstamo se llama igual
+    for (const p of (d.prestamos || []).filter((x) => x.partidaId === id && x.nombre !== actual.nombre.slice(0, 50))) {
+      p.nombre = actual.nombre.slice(0, 50);
+      cambios.push(subir("prestamos", p));
+    }
+    return hecho(actual, ...cambios);
   },
   // Con gastos apuntados hay que decir qué hacer con ellos (opciones.movimientos):
   //  - "borrar": se borran también (con sus retiradas y registros del coche);
@@ -825,9 +865,16 @@ export const op = {
         cambios.push(...c);
       }
     }
+    // Sus préstamos siguen, sin partida (y «Deshacer» los vuelve a enganchar)
+    const prestamos = [];
+    for (const p of (d.prestamos || []).filter((x) => x.partidaId === id)) {
+      prestamos.push(p.id);
+      p.partidaId = null;
+      cambios.push(subir("prestamos", p));
+    }
     d.partidas = d.partidas.filter((p) => p.id !== id);
     cambios.push(quitar("partidas", id));
-    return hecho({ ok: true, partida, antes }, ...cambios);
+    return hecho({ ok: true, partida, antes, prestamos }, ...cambios);
   },
 
   crearObjetivo(d, b = {}) {

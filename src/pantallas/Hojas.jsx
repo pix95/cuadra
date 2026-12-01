@@ -126,6 +126,8 @@ export function HojaPartida({ partida = null, categoria = "", cerrar }) {
   }));
   const [error, setError] = useState("");
   const [confirmarBorrar, setConfirmarBorrar] = useState(false);
+  // «Es un préstamo»: la cuota sale de los datos del contrato (se piden después)
+  const [esPrestamo, setEsPrestamo] = useState(false);
   const set = (k) => (v) => setF((x) => ({ ...x, [k]: v }));
   const categorias = ordenCategorias(db.partidas);
   const usos = partida ? db.movimientos.filter((m) => m.partidaId === partida.id).length : 0;
@@ -137,6 +139,7 @@ export function HojaPartida({ partida = null, categoria = "", cerrar }) {
 
   async function guardar() {
     if (!f.nombre.trim()) return setError("Ponle un nombre a la partida.");
+    if (esPrestamo) return seguirConPrestamo();
     if (!Number.isFinite(importe) || importe < 0) return setError("El importe debe ser un número, por ejemplo 45,90.");
     if (concretos && !calendario.length) return setError("Elige al menos un mes de cobro.");
     if (concretos && calendario.some((c) => !Number.isFinite(c.importe) || c.importe <= 0)) return setError("Pon el importe de cada mes elegido, por ejemplo 40 o 25,50.");
@@ -154,6 +157,17 @@ export function HojaPartida({ partida = null, categoria = "", cerrar }) {
       });
       cerrar();
       ui.avisar(partida ? "Partida guardada" : `Partida «${r.nombre}» añadida`);
+    } catch (e) {
+      setError(e.message);
+    }
+  }
+  async function seguirConPrestamo() {
+    const datos = { nombre: f.nombre.trim(), categoria: f.categoria.trim() || "Deudas", icono: f.icono };
+    try {
+      // Una partida que ya existe se queda (con su nombre y sus gastos) y pasa a pagar el préstamo
+      if (partida) await acc.guardarPartida({ ...partida, ...datos });
+      cerrar();
+      ui.abrir("prestamo", { inicial: { ...datos, partidaId: partida?.id || null }, categoria: datos.categoria });
     } catch (e) {
       setError(e.message);
     }
@@ -184,6 +198,8 @@ export function HojaPartida({ partida = null, categoria = "", cerrar }) {
           const p = await acc.guardarPartida(original);
           if (!original.activa) await acc.guardarPartida({ ...p, activa: false });
           if (r?.antes?.length) await acc.restaurarMovimientos(r.antes);
+          // Los préstamos que pagaba vuelven a engancharse
+          for (const pr of (db.prestamos || []).filter((x) => r?.prestamos?.includes(x.id))) await acc.guardarPrestamo({ ...pr, partidaId: p.id });
         },
       });
     } catch (e) {
@@ -213,7 +229,7 @@ export function HojaPartida({ partida = null, categoria = "", cerrar }) {
             </button>
           )}
           <button type="button" className="btn btn-primario" onClick={guardar}>
-            {partida ? "Guardar" : "Añadir"}
+            {esPrestamo ? "Seguir: datos del préstamo" : partida ? "Guardar" : "Añadir"}
           </button>
         </>
       }
@@ -244,7 +260,7 @@ export function HojaPartida({ partida = null, categoria = "", cerrar }) {
         <span>
           <b>{f.nombre || "Nombre de la partida"}</b>
           <small>
-            {f.categoria || "Otros"} · {eur(Number.isFinite(importe) ? importe : 0)} {CADA[f.frecuencia]}
+            {f.categoria || "Otros"} · {esPrestamo ? "la cuota del préstamo, cada mes" : `${eur(Number.isFinite(importe) ? importe : 0)} ${CADA[f.frecuencia]}`}
           </small>
         </span>
       </div>
@@ -269,6 +285,7 @@ export function HojaPartida({ partida = null, categoria = "", cerrar }) {
           <ChevronRight size={18} />
         </button>
       )}
+      {prestamo && confirmarBorrar && <p className="aviso-linea">Si la eliminas, el préstamo sigue en Áreas pero sin partida: su cuota deja de salir en el presupuesto y en los recibos.</p>}
       <label className="campo">
         <span>Nombre</span>
         <input type="text" maxLength={60} value={f.nombre} onChange={(e) => set("nombre")(e.target.value)} placeholder="Ej.: Seguro hogar" autoFocus={!partida} />
@@ -289,104 +306,120 @@ export function HojaPartida({ partida = null, categoria = "", cerrar }) {
           </button>
         ))}
       </div>
-      {!concretos && <CampoImporte etiqueta={f.frecuencia === "Mensual" ? "Importe al mes" : "Importe de cada recibo"} valor={f.importe} onCambio={set("importe")} />}
-      <div className="campo">
-        <span>Frecuencia</span>
-        <div className="chips">
-          {FRECUENCIAS.map((x) => (
-            <button key={x} type="button" className="chip" aria-pressed={x === f.frecuencia} onClick={() => set("frecuencia")(x)}>
-              {x}
-            </button>
-          ))}
-        </div>
-        {concretos && (
+      {!prestamo && (
+        <Interruptor
+          activo={esPrestamo}
+          onCambio={(on) => {
+            setEsPrestamo(on);
+            if (on && !f.categoria.trim()) set("categoria")("Deudas");
+            if (on && f.icono === "paquete") set("icono")("prestamo");
+          }}
+          etiqueta="Es un préstamo"
+          descripcion="Pones los datos del contrato y calculo la cuota, lo que queda y los intereses. La cuota sale en tus recibos."
+        />
+      )}
+      {!esPrestamo && (
+        <>
+          {!concretos && <CampoImporte etiqueta={f.frecuencia === "Mensual" ? "Importe al mes" : "Importe de cada recibo"} valor={f.importe} onCambio={set("importe")} />}
           <div className="campo">
-            <span>¿En qué meses se cobra?</span>
-            <div className="chips meses-chips" role="group" aria-label="Meses de cobro">
-              {MESES_CORTOS.map((m, i) => {
-                const n = i + 1;
-                const on = n in f.calendario;
-                return (
-                  <button
-                    key={m}
-                    type="button"
-                    className="chip"
-                    aria-pressed={on}
-                    onClick={() =>
-                      setF((x) => {
-                        const c = { ...x.calendario };
-                        if (on) delete c[n];
-                        else c[n] = "";
-                        return { ...x, calendario: c };
-                      })
-                    }
-                  >
-                    {m}
-                  </button>
-                );
-              })}
+            <span>Frecuencia</span>
+            <div className="chips">
+              {FRECUENCIAS.map((x) => (
+                <button key={x} type="button" className="chip" aria-pressed={x === f.frecuencia} onClick={() => set("frecuencia")(x)}>
+                  {x}
+                </button>
+              ))}
             </div>
-            {calendario.length > 0 && (
-              <div className="meses-importes">
-                {calendario.map((c) => (
-                  <div key={c.mes} className="mes-importe">
-                    <span>{mayus(MESES_CORTOS[c.mes - 1])}</span>
-                    <CampoImporte valor={f.calendario[c.mes]} onCambio={(t) => setF((x) => ({ ...x, calendario: { ...x.calendario, [c.mes]: t } }))} placeholder="0,00" />
+            {concretos && (
+              <div className="campo">
+                <span>¿En qué meses se cobra?</span>
+                <div className="chips meses-chips" role="group" aria-label="Meses de cobro">
+                  {MESES_CORTOS.map((m, i) => {
+                    const n = i + 1;
+                    const on = n in f.calendario;
+                    return (
+                      <button
+                        key={m}
+                        type="button"
+                        className="chip"
+                        aria-pressed={on}
+                        onClick={() =>
+                          setF((x) => {
+                            const c = { ...x.calendario };
+                            if (on) delete c[n];
+                            else c[n] = "";
+                            return { ...x, calendario: c };
+                          })
+                        }
+                      >
+                        {m}
+                      </button>
+                    );
+                  })}
+                </div>
+                {calendario.length > 0 && (
+                  <div className="meses-importes">
+                    {calendario.map((c) => (
+                      <div key={c.mes} className="mes-importe">
+                        <span>{mayus(MESES_CORTOS[c.mes - 1])}</span>
+                        <CampoImporte valor={f.calendario[c.mes]} onCambio={(t) => setF((x) => ({ ...x, calendario: { ...x.calendario, [c.mes]: t } }))} placeholder="0,00" />
+                      </div>
+                    ))}
                   </div>
-                ))}
+                )}
+                <small className="ayuda">Cada mes con su importe (por ejemplo, la matrícula de un curso y sus cuotas trimestrales). La hucha lo tiene en cuenta mes a mes.</small>
               </div>
             )}
-            <small className="ayuda">Cada mes con su importe (por ejemplo, la matrícula de un curso y sus cuotas trimestrales). La hucha lo tiene en cuenta mes a mes.</small>
-          </div>
-        )}
-        {f.frecuencia !== "Mensual" && !concretos && (
-          <label className="campo">
-            <span>Próximo cobro</span>
-            <input type="month" value={f.cobroAncla} onChange={(e) => set("cobroAncla")(e.target.value)} />
-            <small className="ayuda">
-              {f.cobroAncla
-                ? `Cobros: ${proximosCobros({ ...f, importe: 1 }, f.cobroAncla, 4)
-                    .map((m) => mesCorto(m, { año: true }).toLowerCase())
-                    .join(", ")}…`
-                : "Sin fecha, se reparte a partes iguales cada mes. Con fecha, la hucha sabe cuándo tiene que tenerlo."}
-            </small>
-          </label>
-        )}
-        {f.frecuencia !== "Mensual" && Number.isFinite(importe) && importe > 0 && (
-          <small className="ayuda">
-            Son {eur(importe * { Bimestral: 6, Trimestral: 4, Semestral: 2, Anual: 1, "Meses concretos": 1 }[f.frecuencia])} al año: aparta{" "}
-            {eur((importe * { Bimestral: 6, Trimestral: 4, Semestral: 2, Anual: 1, "Meses concretos": 1 }[f.frecuencia]) / 12)} cada mes.
-          </small>
-        )}
-      </div>
-      <Interruptor activo={f.recibo} onCambio={set("recibo")} etiqueta="Es un recibo" descripcion="Un cargo que llega una vez por periodo (hipoteca, luz, gimnasio…). Sale en la lista de recibos." />
-      {(db.vehiculos || []).length > 0 && (
-        <>
-          <Interruptor
-            activo={Boolean(f.vehiculoId)}
-            onCambio={(on) => set("vehiculoId")(on ? (db.vehiculos.find((v) => v.activo) || db.vehiculos[0]).id : "")}
-            etiqueta="Es del coche"
-            descripcion="Cuenta en lo que te cuesta el coche al mes (seguro, impuesto de circulación, parking…)."
-          />
-          {f.vehiculoId && (
-            <div className="campos-2">
-              {db.vehiculos.length > 1 ? (
-                <label className="campo">
-                  <span>Vehículo</span>
-                  <select className="select" value={f.vehiculoId} onChange={(e) => set("vehiculoId")(e.target.value)}>
-                    {db.vehiculos.map((v) => (
-                      <option key={v.id} value={v.id}>
-                        {v.nombre}
-                      </option>
-                    ))}
-                  </select>
-                </label>
-              ) : null}
+            {f.frecuencia !== "Mensual" && !concretos && (
               <label className="campo">
-                <span>Parte del coche (%)</span>
-                <input inputMode="numeric" value={f.pctCoche} onChange={(e) => set("pctCoche")(e.target.value.replace(/\D/g, "").slice(0, 3))} placeholder="100" />
+                <span>Próximo cobro</span>
+                <input type="month" value={f.cobroAncla} onChange={(e) => set("cobroAncla")(e.target.value)} />
+                <small className="ayuda">
+                  {f.cobroAncla
+                    ? `Cobros: ${proximosCobros({ ...f, importe: 1 }, f.cobroAncla, 4)
+                        .map((m) => mesCorto(m, { año: true }).toLowerCase())
+                        .join(", ")}…`
+                    : "Sin fecha, se reparte a partes iguales cada mes. Con fecha, la hucha sabe cuándo tiene que tenerlo."}
+                </small>
               </label>
-            </div>
+            )}
+            {f.frecuencia !== "Mensual" && Number.isFinite(importe) && importe > 0 && (
+              <small className="ayuda">
+                Son {eur(importe * { Bimestral: 6, Trimestral: 4, Semestral: 2, Anual: 1, "Meses concretos": 1 }[f.frecuencia])} al año: aparta{" "}
+                {eur((importe * { Bimestral: 6, Trimestral: 4, Semestral: 2, Anual: 1, "Meses concretos": 1 }[f.frecuencia]) / 12)} cada mes.
+              </small>
+            )}
+          </div>
+          <Interruptor activo={f.recibo} onCambio={set("recibo")} etiqueta="Es un recibo" descripcion="Un cargo que llega una vez por periodo (hipoteca, luz, gimnasio…). Sale en la lista de recibos." />
+          {(db.vehiculos || []).length > 0 && (
+            <>
+              <Interruptor
+                activo={Boolean(f.vehiculoId)}
+                onCambio={(on) => set("vehiculoId")(on ? (db.vehiculos.find((v) => v.activo) || db.vehiculos[0]).id : "")}
+                etiqueta="Es del coche"
+                descripcion="Cuenta en lo que te cuesta el coche al mes (seguro, impuesto de circulación, parking…)."
+              />
+              {f.vehiculoId && (
+                <div className="campos-2">
+                  {db.vehiculos.length > 1 ? (
+                    <label className="campo">
+                      <span>Vehículo</span>
+                      <select className="select" value={f.vehiculoId} onChange={(e) => set("vehiculoId")(e.target.value)}>
+                        {db.vehiculos.map((v) => (
+                          <option key={v.id} value={v.id}>
+                            {v.nombre}
+                          </option>
+                        ))}
+                      </select>
+                    </label>
+                  ) : null}
+                  <label className="campo">
+                    <span>Parte del coche (%)</span>
+                    <input inputMode="numeric" value={f.pctCoche} onChange={(e) => set("pctCoche")(e.target.value.replace(/\D/g, "").slice(0, 3))} placeholder="100" />
+                  </label>
+                </div>
+              )}
+            </>
           )}
         </>
       )}
@@ -771,7 +804,7 @@ export function HojaRecibos({ mes, cerrar }) {
       }
     >
       <div className="lista">
-        {recibos.map((x) => fila(x))}
+        {recibos.map((x) => fila(x, x.cuota ? `cuota ${x.cuota.n}/${x.cuota.de}` : ""))}
         {rHucha && (
           <div className={`recibo ${rHucha.hecho ? "hecho" : ""}`}>
             <Ficha icono="hucha" color="#f6a57c" size={42} />

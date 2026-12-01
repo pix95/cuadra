@@ -4,7 +4,9 @@ import { useState } from "react";
 import { ChevronLeft, Settings, Plus, Landmark, Scale, Trash2, Check, TriangleAlert, PartyPopper, CalendarCheck } from "lucide-react";
 import { useDatos, useUI } from "../store.jsx";
 import { Hoja, CampoImporte, Interruptor, Barra, Cifra } from "../components/comunes.jsx";
-import { resumenPrestamo, cuotaFrancesa, categoriaPrestamo, ordenar } from "../lib/calculos.js";
+import { resumenPrestamo, cuotaFrancesa, categoriaPrestamo, ordenar, ordenCategorias } from "../lib/calculos.js";
+
+const NUEVA = "nueva";
 import { eur, parseImporte, aInput, hoyISO, fechaCorta, nombreMes, mayus, mesCorto, r2 } from "../lib/formato.js";
 
 const pct = (n) => `${Math.round(n)} %`;
@@ -239,27 +241,21 @@ export default function Prestamo() {
 }
 
 // ---------- Crear o editar un préstamo ----------
-export function HojaPrestamo({ prestamo = null, categoria = null, cerrar }) {
+// «inicial» viene de «Nueva partida» con «Es un préstamo»: { nombre, categoria, icono, partidaId }
+export function HojaPrestamo({ prestamo = null, categoria = null, inicial = null, cerrar }) {
   const { db, acc } = useDatos();
   const ui = useUI();
   const activas = ordenar(db.partidas.filter((x) => x.activa));
-  // Partida propuesta: una del área que se llame préstamo, hipoteca o crédito
-  const propuesta = () => {
-    const delArea = activas.filter((x) => !categoria || x.categoria === categoria);
-    const usadas = new Set((db.prestamos || []).map((x) => x.partidaId));
-    const libre = (x) => !usadas.has(x.id);
-    return (
-      delArea.find((x) => libre(x) && /pr[eé]stamo|hipoteca|cr[eé]dito|financ/i.test(x.nombre)) ||
-      activas.find((x) => libre(x) && /pr[eé]stamo|hipoteca|cr[eé]dito|financ/i.test(x.nombre)) ||
-      delArea[0] ||
-      null
-    );
-  };
+  // Las partidas que ya pagan otro préstamo no se ofrecen
+  const usadas = new Set((db.prestamos || []).filter((x) => x.id !== prestamo?.id).map((x) => x.partidaId));
+  const categorias = ordenCategorias(db.partidas);
   const [f, setF] = useState(() => {
-    const pp = prestamo ? null : propuesta();
+    const deInicial = inicial?.partidaId ? db.partidas.find((x) => x.id === inicial.partidaId) : null;
     return {
-      nombre: prestamo?.nombre || pp?.nombre || "",
-      partidaId: prestamo ? prestamo.partidaId || "" : pp?.id || "",
+      nombre: prestamo?.nombre || deInicial?.nombre || inicial?.nombre || "",
+      // Un préstamo nuevo crea su propia partida, salvo que venga de una
+      partidaId: prestamo ? prestamo.partidaId || "" : deInicial?.id || NUEVA,
+      categoriaNueva: inicial?.categoria || categoria || "Deudas",
       capital: prestamo ? aInput(prestamo.capital) : "",
       interes: prestamo ? String(prestamo.interes).replace(".", ",") : "",
       cuotas: prestamo ? String(prestamo.cuotas) : "",
@@ -276,10 +272,11 @@ export function HojaPrestamo({ prestamo = null, categoria = null, cerrar }) {
   const cuotas = Number(f.cuotas);
   const valido = capital > 0 && Number.isFinite(interes) && interes >= 0 && Number.isInteger(cuotas) && cuotas > 0;
   const partida = db.partidas.find((x) => x.id === f.partidaId);
+  const nueva = f.partidaId === NUEVA;
   // Vista previa con los datos tal como están escritos
   const previa = valido
     ? resumenPrestamo(db, {
-        capital, interes, cuotas, primeraCuota: f.primeraCuota, variable: f.variable, partidaId: f.partidaId,
+        capital, interes, cuotas, primeraCuota: f.primeraCuota, variable: f.variable, partidaId: nueva ? null : f.partidaId,
         revisiones: f.variable ? f.revisiones.filter((x) => x.desde && x.interes !== "").map((x) => ({ desde: x.desde, interes: parseImporte(x.interes) })) : [],
         cuadres: prestamo?.cuadres || [],
       })
@@ -297,7 +294,9 @@ export function HojaPrestamo({ prestamo = null, categoria = null, cerrar }) {
       const guardado = await acc.guardarPrestamo({
         ...(prestamo || {}),
         nombre: f.nombre.trim(),
-        partidaId: f.partidaId || null,
+        ...(nueva
+          ? { nuevaPartida: { categoria: f.categoriaNueva.trim() || "Deudas", importe: previa && !previa.terminado ? previa.cuota : cuotaInicial, icono: inicial?.icono } }
+          : { partidaId: f.partidaId || null }),
         capital,
         interes,
         cuotas,
@@ -307,8 +306,16 @@ export function HojaPrestamo({ prestamo = null, categoria = null, cerrar }) {
         cuadres: prestamo?.cuadres || [],
       });
       cerrar();
-      ui.avisar(prestamo ? "Préstamo guardado" : `Préstamo «${guardado.nombre}» añadido`);
+      ui.avisar(prestamo ? "Préstamo guardado" : nueva ? `Préstamo «${guardado.nombre}» añadido, con su partida en el presupuesto` : `Préstamo «${guardado.nombre}» añadido`);
       if (!prestamo) ui.irA("prestamo", {}, guardado.id);
+    } catch (e) {
+      setError(e.message);
+    }
+  }
+  async function ponerCuota(cuota) {
+    try {
+      await acc.guardarPartida({ ...partida, importe: cuota });
+      ui.avisar(`«${partida.nombre}»: ${eur(cuota)} al mes`, { texto: "Deshacer", fn: () => acc.guardarPartida(partida) });
     } catch (e) {
       setError(e.message);
     }
@@ -351,14 +358,33 @@ export function HojaPrestamo({ prestamo = null, categoria = null, cerrar }) {
       <label className="campo">
         <span>Partida donde pagas la cuota</span>
         <select className="select" value={f.partidaId} onChange={(e) => set("partidaId")(e.target.value)}>
+          <option value={NUEVA}>Crear una partida «{f.nombre.trim() || "con su nombre"}»</option>
           <option value="">Ninguna</option>
-          {activas.map((x) => (
+          {activas.filter((x) => x.id === prestamo?.partidaId || !usadas.has(x.id)).map((x) => (
             <option key={x.id} value={x.id}>
               {x.nombre} ({x.categoria})
             </option>
           ))}
         </select>
+        <small className="ayuda">
+          {nueva
+            ? "Una partida mensual con la cuota, que sale en tus recibos para marcarla como pagada."
+            : partida
+              ? `La partida se llamará como el préstamo${partida.nombre !== f.nombre.trim() && f.nombre.trim() ? ` («${partida.nombre}» pasa a «${f.nombre.trim()}»)` : ""}.`
+              : "Sin partida, la cuota no sale en el presupuesto ni en los recibos."}
+        </small>
       </label>
+      {nueva && (
+        <label className="campo">
+          <span>Categoría de la partida</span>
+          <input type="text" maxLength={40} value={f.categoriaNueva} onChange={(e) => set("categoriaNueva")(e.target.value)} list="lista-categorias-prestamo" />
+          <datalist id="lista-categorias-prestamo">
+            {categorias.map((c) => (
+              <option key={c} value={c} />
+            ))}
+          </datalist>
+        </label>
+      )}
       <CampoImporte etiqueta="Capital que pediste" valor={f.capital} onCambio={set("capital")} placeholder="10.000" />
       <div className="campos-2">
         <label className="campo">
@@ -415,7 +441,13 @@ export function HojaPrestamo({ prestamo = null, categoria = null, cerrar }) {
       )}
       {previa && partida && Math.abs(partida.importe - (previa.terminado ? cuotaInicial : previa.cuota)) >= 1 && (
         <p className="aviso-linea">
-          <TriangleAlert size={16} /> Tu partida «{partida.nombre}» es de {eur(partida.importe)}. Si la cuota real es distinta, revisa los datos o cambia el importe de la partida.
+          <TriangleAlert size={16} />
+          <span>
+            Tu partida «{partida.nombre}» es de {eur(partida.importe)}. Si la cuota real es distinta, revisa los datos o cambia el importe de la partida.{" "}
+            <button type="button" className="enlace" onClick={() => ponerCuota(previa.terminado ? cuotaInicial : previa.cuota)}>
+              Poner {eur(previa.terminado ? cuotaInicial : previa.cuota)} en la partida
+            </button>
+          </span>
         </p>
       )}
       {error && <p className="error">{error}</p>}

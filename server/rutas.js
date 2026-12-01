@@ -35,7 +35,7 @@ for (const [ruta, nombre] of colecciones) {
 
 // Operaciones que tocan varios movimientos a la vez (gasto + retirada de la hucha…)
 const OPS_COMPUESTAS = new Set([
-  "guardarGasto", "borrarMovimiento", "restaurarMovimientos", "borrarPartida", "empezarDeCero",
+  "guardarGasto", "borrarMovimiento", "restaurarMovimientos", "borrarPartida", "empezarDeCero", "crearPartida", "actualizarPartida",
   // Coche
   // Préstamos
   "crearPrestamo", "actualizarPrestamo", "borrarPrestamo",

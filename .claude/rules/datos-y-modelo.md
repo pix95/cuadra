@@ -21,3 +21,4 @@ paths:
 - Mes de un movimiento: `mesDe(m)`, que es el campo `mes` si lo tiene (solo puede ser el mes siguiente al de la fecha) y si no, el mes de la fecha. Agrupa siempre por `mesDe`, nunca por `fecha.slice(0, 7)`.
 - `mesEnCurso(db)` es el mes siguiente en cuanto su nómina está ingresada.
 - Préstamos (`prestamos`): van enganchados a una partida (`partidaId`) y salen en el área de su categoría (`categoriaPrestamo`, «Deudas» si no tiene). `cuadroPrestamo` usa el sistema francés; las cuotas pagadas se cuentan por fecha, no por gastos. `revisiones` (interés variable) y `cuadres` (capital pendiente según el banco) recalculan la cuota con las que faltan.
+- Préstamo y partida: `crearPrestamo`/`actualizarPrestamo` con `nuevaPartida` crean su partida; los dos llevan siempre el mismo nombre (`nombreAPartida` y `actualizarPartida`); `borrarPartida` deja el préstamo sin partida. `recibosMes` saca la partida de un préstamo con la cuota de ese mes del cuadro.
