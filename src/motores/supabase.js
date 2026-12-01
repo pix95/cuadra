@@ -9,11 +9,15 @@ import inicial from "../../presupuesto-inicial.js";
 
 const CONFLICTO = {
   partidas: "id", movimientos: "id", objetivos: "id", simulaciones: "id", meses: "user_id,mes", ajustes: "user_id",
-  vehiculos: "id", repostajes: "id", mantenimientos: "id", recordatorios: "id",
+  vehiculos: "id", repostajes: "id", mantenimientos: "id", recordatorios: "id", prestamos: "id",
 };
 
 // ---------- De la app a Supabase y al revés ----------
 const aFila = {
+  prestamos: (p) => ({
+    id: p.id, nombre: p.nombre, partida_id: p.partidaId, capital: p.capital, interes: p.interes, cuotas: p.cuotas, primera_cuota: p.primeraCuota,
+    variable: p.variable, revisiones: p.revisiones || [], cuadres: p.cuadres || [], creado: p.creado,
+  }),
   partidas: (p) => ({
     id: p.id, nombre: p.nombre, categoria: p.categoria, importe: p.importe, frecuencia: p.frecuencia, orden: Math.round(p.orden),
     activa: p.activa, recibo: p.recibo, icono: p.icono, cobro_ancla: p.cobroAncla ?? null,
@@ -54,6 +58,11 @@ const aFila = {
 };
 const num = (v) => (v == null ? null : Number(v));
 const deFila = {
+  prestamos: (f) => ({
+    id: f.id, nombre: f.nombre || "Préstamo", partidaId: f.partida_id ?? null, capital: num(f.capital) || 0, interes: num(f.interes) || 0,
+    cuotas: num(f.cuotas) || 1, primeraCuota: String(f.primera_cuota).slice(0, 10), variable: Boolean(f.variable),
+    revisiones: Array.isArray(f.revisiones) ? f.revisiones : [], cuadres: Array.isArray(f.cuadres) ? f.cuadres : [], creado: f.creado || null,
+  }),
   partidas: (f) => normalizarPartida({ ...f, importe: num(f.importe), cobroAncla: f.cobro_ancla, vehiculoId: f.vehiculo_id, pctCoche: num(f.pct_coche) }),
   vehiculos: (f) => ({
     id: f.id, nombre: f.nombre || "Mi coche", combustible: f.combustible || "gasolina", kmIniciales: num(f.km_iniciales) || 0,
@@ -259,7 +268,7 @@ export function motorSupabase({ url, clave, cliente = null }) {
   }
 
   async function descargar() {
-    const [partidas, objetivos, movimientos, meses, simulaciones, aj, coche] = await Promise.all([
+    const [partidas, objetivos, movimientos, meses, simulaciones, aj, coche, prestamos] = await Promise.all([
       traerTodo("partidas", "orden"),
       traerTodo("objetivos", "creado"),
       traerTodo("movimientos", "fecha"),
@@ -267,6 +276,7 @@ export function motorSupabase({ url, clave, cliente = null }) {
       traerTodo("simulaciones", "creado"),
       sb.from("ajustes").select("*").maybeSingle(),
       traerCoche(),
+      traerPrestamos(),
     ]);
     if (aj.error) throw aj.error;
     return migrar({
@@ -277,7 +287,18 @@ export function motorSupabase({ url, clave, cliente = null }) {
       meses: Object.fromEntries(meses.map((f) => [f.mes, { sueldo: num(f.sueldo), ingresada: f.ingresada ? String(f.ingresada).slice(0, 10) : null }])),
       simulaciones: simulaciones.map(deFila.simulaciones),
       ...coche,
+      prestamos,
     });
+  }
+
+  // Tabla nueva: sin ejecutar el esquema la app sigue funcionando (y avisa al guardar)
+  async function traerPrestamos() {
+    try {
+      return (await traerTodo("prestamos", "creado")).map(deFila.prestamos);
+    } catch (e) {
+      if (!faltaTabla(e)) throw e;
+      return estado?.prestamos || [];
+    }
   }
 
   // Las tablas del coche son nuevas: si aún no se ha ejecutado el esquema, la
@@ -480,6 +501,8 @@ export function motorSupabase({ url, clave, cliente = null }) {
     borrarMovimiento: borrar("Movimiento"),
     guardarGasto: (m, opciones) => ejecutar(op.guardarGasto, m, opciones),
     restaurarMovimientos: (lista, quitar) => ejecutar(op.restaurarMovimientos, lista, quitar),
+    guardarPrestamo: guardar("prestamos", "Prestamo"),
+    borrarPrestamo: borrar("Prestamo"),
     guardarVehiculo: guardar("vehiculos", "Vehiculo"),
     borrarVehiculo: borrar("Vehiculo"),
     guardarRecordatorio: guardar("recordatorios", "Recordatorio"),

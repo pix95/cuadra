@@ -160,6 +160,7 @@ export const estadoVacio = () => ({
   repostajes: [],
   mantenimientos: [],
   recordatorios: [],
+  prestamos: [],
 });
 
 export function semilla(inicial) {
@@ -180,6 +181,7 @@ export function migrar(d) {
   d.objetivos = Array.isArray(d.objetivos) ? d.objetivos : [];
   d.simulaciones = Array.isArray(d.simulaciones) ? d.simulaciones : [];
   for (const t of TABLAS_COCHE) d[t] = Array.isArray(d[t]) ? d[t] : [];
+  d.prestamos = Array.isArray(d.prestamos) ? d.prestamos : [];
   return d;
 }
 
@@ -361,6 +363,53 @@ function validarVehiculo(b, d, base = {}) {
     v.anio = a;
   }
   return v;
+}
+
+// ---------- Préstamos ----------
+// Capital, interés anual (TIN, en %), número de cuotas mensuales y fecha de la
+// primera. Si es variable, «revisiones» guarda el interés nuevo desde un mes;
+// «cuadres», el capital pendiente que dice el banco en una fecha.
+function validarPrestamo(b, d, base = {}) {
+  const p = { ...base };
+  if ("nombre" in b || !base.id) p.nombre = texto(b.nombre, "El nombre", { max: 50, obligatorio: true });
+  if ("partidaId" in b || !base.id) {
+    const id = b.partidaId || null;
+    if (id && !d.partidas.some((x) => x.id === id)) falla("La partida elegida no existe.");
+    p.partidaId = id;
+  }
+  if ("capital" in b || !base.id) p.capital = numero(b.capital, "El capital", { min: 0.01, max: 1e8 });
+  if ("interes" in b || !base.id) p.interes = Math.round(numero(b.interes ?? 0, "El interés", { min: 0, max: 100 }) * 1000) / 1000;
+  if ("cuotas" in b || !base.id) {
+    const n = Number(b.cuotas);
+    if (!Number.isInteger(n) || n < 1 || n > 600) falla("El número de cuotas tiene que estar entre 1 y 600.");
+    p.cuotas = n;
+  }
+  if ("primeraCuota" in b || !base.id) {
+    if (!esFecha(b.primeraCuota)) falla("La fecha de la primera cuota no es válida.");
+    p.primeraCuota = b.primeraCuota;
+  }
+  if ("variable" in b || !base.id) p.variable = Boolean(b.variable);
+  if ("revisiones" in b || !base.id) {
+    const lista = Array.isArray(b.revisiones) ? b.revisiones : [];
+    if (lista.length > 120) falla("Demasiadas revisiones.");
+    p.revisiones = lista
+      .map((r) => {
+        if (!esMes(r?.desde)) falla("El mes de la revisión no es válido.");
+        return { desde: r.desde, interes: Math.round(numero(r.interes, "El interés de la revisión", { min: 0, max: 100 }) * 1000) / 1000 };
+      })
+      .sort((a, b) => a.desde.localeCompare(b.desde));
+  }
+  if ("cuadres" in b || !base.id) {
+    const lista = Array.isArray(b.cuadres) ? b.cuadres : [];
+    if (lista.length > 120) falla("Demasiados cuadres.");
+    p.cuadres = lista
+      .map((c) => {
+        if (!esFecha(c?.fecha)) falla("La fecha del cuadre no es válida.");
+        return { fecha: c.fecha, pendiente: numero(c.pendiente, "Lo que queda", { min: 0, max: 1e8 }) };
+      })
+      .sort((a, b) => a.fecha.localeCompare(b.fecha));
+  }
+  return p;
 }
 
 function validarRepostaje(b, d, base = {}) {
@@ -668,6 +717,23 @@ export const op = {
     for (const mes of Object.keys(d.meses)) cambios.push(quitar("meses", mes));
     d.meses = {};
     return hecho(r, ...cambios);
+  },
+
+  // ---------- Préstamos ----------
+  crearPrestamo(d, b = {}) {
+    const p = { ...validarPrestamo(b, d), id: idNuevo(b.id, d.prestamos), creado: typeof b.creado === "string" ? b.creado : ahora() };
+    d.prestamos.push(p);
+    return hecho(p, subir("prestamos", p));
+  },
+  actualizarPrestamo(d, id, b = {}) {
+    const actual = buscar(d.prestamos, id, "ese préstamo");
+    Object.assign(actual, validarPrestamo(b, d, actual));
+    return hecho(actual, subir("prestamos", actual));
+  },
+  borrarPrestamo(d, id) {
+    buscar(d.prestamos, id, "ese préstamo");
+    d.prestamos = d.prestamos.filter((p) => p.id !== id);
+    return hecho({ ok: true }, quitar("prestamos", id));
   },
 
   // ---------- Coche ----------

@@ -58,6 +58,8 @@ export function motorServidor() {
     borrarMovimiento: (id) => remoto("borrarMovimiento", id),
     guardarGasto: (m, opciones) => remoto("guardarGasto", m, opciones),
     restaurarMovimientos: (lista, quitar) => remoto("restaurarMovimientos", lista, quitar),
+    guardarPrestamo: (x) => (existe("prestamos", x.id) ? remoto("actualizarPrestamo", x.id, x) : remoto("crearPrestamo", x)),
+    borrarPrestamo: (id) => remoto("borrarPrestamo", id),
     guardarVehiculo: (x) => (existe("vehiculos", x.id) ? remoto("actualizarVehiculo", x.id, x) : remoto("crearVehiculo", x)),
     borrarVehiculo: (id) => remoto("borrarVehiculo", id),
     guardarRecordatorio: (x) => (existe("recordatorios", x.id) ? remoto("actualizarRecordatorio", x.id, x) : remoto("crearRecordatorio", x)),

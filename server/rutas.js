@@ -37,6 +37,8 @@ for (const [ruta, nombre] of colecciones) {
 const OPS_COMPUESTAS = new Set([
   "guardarGasto", "borrarMovimiento", "restaurarMovimientos", "borrarPartida", "empezarDeCero",
   // Coche
+  // Préstamos
+  "crearPrestamo", "actualizarPrestamo", "borrarPrestamo",
   "crearVehiculo", "actualizarVehiculo", "borrarVehiculo", "crearRecordatorio", "actualizarRecordatorio", "borrarRecordatorio", "borrarRegistroCoche",
 ]);
 rutas.post("/op/:nombre", (req, res) => {

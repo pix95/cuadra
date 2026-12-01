@@ -997,6 +997,7 @@ export function resumenArea(db, cat, mes, hoy = hoyISO()) {
   const proximos = calendarioCobros(db, mes, 12).filter((c) => c.partida.categoria === cat);
   const ultimos = [...gastos].sort((a, b) => b.fecha.localeCompare(a.fecha) || String(b.creado || "").localeCompare(String(a.creado || ""))).slice(0, 8);
   const vehiculos = vehiculosDeArea(db, cat);
+  const prestamos = prestamosDeArea(db, cat);
 
   // Aviso del área: el del coche, una partida pasada o el próximo recibo cercano
   let aviso = null;
@@ -1005,12 +1006,17 @@ export function resumenArea(db, cat, mes, hoy = hoyISO()) {
   const cercano = proximos.find((c) => c.k <= 2);
   if (delCoche.length) aviso = { nivel: delCoche[0].nivel, texto: delCoche[0].recordatorio ? delCoche[0].recordatorio.texto : "Consumo alto" };
   else if (pasadas.length) aviso = { nivel: "mal", texto: `Te pasas en ${pasadas[0].partida.nombre}` };
+  else if (prestamos.some((p) => { const r = resumenPrestamo(db, p, hoy); return !r.terminado && r.pendientes <= 3; })) {
+    const p = prestamos.find((x) => { const r = resumenPrestamo(db, x, hoy); return !r.terminado && r.pendientes <= 3; });
+    const r = resumenPrestamo(db, p, hoy);
+    aviso = { nivel: "info", texto: `${p.nombre}: ${r.pendientes === 1 ? "última cuota" : `quedan ${r.pendientes} cuotas`}` };
+  }
   else if (cercano) aviso = { nivel: "info", texto: `${cercano.partida.nombre} en ${cercano.k === 0 ? "este mes" : NOMBRE_MES[Number(cercano.mes.slice(5)) - 1]}` };
 
   return {
     categoria: cat, partidas, presupuesto, presupuestoMensual, noMensuales, gastado, gastadoMensual,
     estado: estadoDe(gastadoMensual, presupuestoMensual), serie, media, mediaMensual, consejo,
-    anterior: r2(total.get(moverMes(mes, -1)) || 0), porPartida, proximos, ultimos, vehiculos, aviso,
+    anterior: r2(total.get(moverMes(mes, -1)) || 0), porPartida, proximos, ultimos, vehiculos, prestamos, aviso,
   };
 }
 const NOMBRE_MES = ["enero", "febrero", "marzo", "abril", "mayo", "junio", "julio", "agosto", "septiembre", "octubre", "noviembre", "diciembre"];
@@ -1024,5 +1030,90 @@ export function areas(db, mes, hoy = hoyISO()) {
     if (p && !cats.includes(p.categoria)) cats.push(p.categoria);
   }
   for (const v of db.vehiculos || []) if (!cats.includes(categoriaVehiculo(db, v))) cats.push(categoriaVehiculo(db, v));
+  for (const p of db.prestamos || []) if (!cats.includes(categoriaPrestamo(db, p))) cats.push(categoriaPrestamo(db, p));
   return cats.map((c) => resumenArea(db, c, mes, hoy));
 }
+
+// ---------- Préstamos ----------
+// Sistema francés (cuota fija): cada mes se paga el interés del capital
+// pendiente y el resto de la cuota amortiza capital. Si el interés cambia
+// (variable) o el banco dice otro capital pendiente (cuadre), la cuota se
+// recalcula con las cuotas que quedan. Las fechas son "AAAA-MM-DD".
+
+export function cuotaFrancesa(capital, tin, n) {
+  if (n <= 0) return capital;
+  const i = tin / 1200;
+  return i === 0 ? capital / n : (capital * i) / (1 - Math.pow(1 + i, -n));
+}
+
+export function cuadroPrestamo(p) {
+  const filas = [];
+  const revisiones = [...(p.revisiones || [])].sort((a, b) => a.desde.localeCompare(b.desde));
+  const cuadres = [...(p.cuadres || [])].sort((a, b) => a.fecha.localeCompare(b.fecha));
+  let pendiente = p.capital;
+  let tin = p.interes;
+  let cuota = null;
+  let ir = 0;
+  let ic = 0;
+  for (let k = 1; k <= p.cuotas; k++) {
+    const fecha = sumarMeses(p.primeraCuota, k - 1);
+    let recalcular = cuota == null;
+    // Interés nuevo a partir de ese mes
+    while (ir < revisiones.length && revisiones[ir].desde <= fecha.slice(0, 7)) {
+      tin = revisiones[ir++].interes;
+      recalcular = true;
+    }
+    // Lo que dijo el banco antes de esta cuota (amortizaciones anticipadas, redondeos…)
+    while (ic < cuadres.length && cuadres[ic].fecha < fecha) {
+      pendiente = cuadres[ic++].pendiente;
+      recalcular = true;
+    }
+    if (pendiente < 0.005) break;
+    if (recalcular) cuota = cuotaFrancesa(pendiente, tin, p.cuotas - k + 1);
+    const interes = r2((pendiente * tin) / 1200);
+    const capital = k === p.cuotas ? r2(pendiente) : r2(Math.min(pendiente, cuota - interes));
+    pendiente = r2(pendiente - capital);
+    filas.push({ n: k, fecha, cuota: r2(capital + interes), capital, interes, pendiente, tin });
+  }
+  return filas;
+}
+
+// Todo lo que enseña un préstamo: lo pagado y lo que queda, a fecha de hoy
+export function resumenPrestamo(db, p, hoy = hoyISO()) {
+  const filas = cuadroPrestamo(p);
+  const pagadas = filas.filter((f) => f.fecha <= hoy);
+  const resto = filas.slice(pagadas.length);
+  const siguiente = resto[0] || null;
+  const ultima = filas[filas.length - 1] || null;
+  // Lo que queda: el capital antes de la próxima cuota (con los cuadres ya aplicados)
+  const pendiente = siguiente ? r2(siguiente.pendiente + siguiente.capital) : 0;
+  const partida = db.partidas.find((x) => x.id === p.partidaId) || null;
+  const cuota = siguiente ? siguiente.cuota : ultima ? ultima.cuota : 0;
+  const interesesTotales = r2(sum(filas, (f) => f.interes));
+  return {
+    filas,
+    pagadas: pagadas.length,
+    pendientes: resto.length,
+    cuotasTotales: pagadas.length + resto.length,
+    pendiente,
+    amortizado: r2(Math.max(0, p.capital - pendiente)),
+    pct: p.capital > 0 ? Math.min(100, Math.max(0, ((p.capital - pendiente) / p.capital) * 100)) : 100,
+    interesesPagados: r2(sum(pagadas, (f) => f.interes)),
+    interesesPendientes: r2(sum(resto, (f) => f.interes)),
+    interesesTotales,
+    costeTotal: r2(p.capital + interesesTotales),
+    quedaPorPagar: r2(sum(resto, (f) => f.cuota)),
+    cuota,
+    tin: siguiente ? siguiente.tin : p.interes,
+    siguiente,
+    ultima,
+    terminado: !siguiente,
+    partida,
+    // Si la cuota no coincide con la partida (comisiones, seguros o un dato mal puesto)
+    difPartida: partida && siguiente ? r2(partida.importe - cuota) : null,
+  };
+}
+
+export const categoriaPrestamo = (db, p) => db.partidas.find((x) => x.id === p.partidaId)?.categoria || "Deudas";
+export const prestamosDeArea = (db, cat) => (db.prestamos || []).filter((p) => categoriaPrestamo(db, p) === cat);
+export const esAreaDePrestamos = (db, cat) => prestamosDeArea(db, cat).length > 0 || /deuda|pr[eé]stamo|cr[eé]dito|financ/i.test(cat);

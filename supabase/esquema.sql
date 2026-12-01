@@ -180,12 +180,29 @@ create table if not exists public.recordatorios (
 alter table public.partidas add column if not exists vehiculo_id uuid;
 alter table public.partidas add column if not exists pct_coche smallint;
 
+-- ---------- Préstamos (van enganchados a su partida) ----------
+create table if not exists public.prestamos (
+  id uuid primary key,
+  user_id uuid not null default auth.uid() references auth.users (id) on delete cascade,
+  nombre text not null default 'Préstamo',
+  partida_id uuid,                                  -- la partida donde se paga la cuota
+  capital numeric(14, 2) not null,
+  interes numeric(7, 3) not null default 0,         -- TIN anual en %
+  cuotas integer not null,                          -- número de cuotas mensuales
+  primera_cuota date not null,
+  variable boolean not null default false,
+  revisiones jsonb not null default '[]'::jsonb,    -- [{ desde: "2027-01", interes: 3.2 }]
+  cuadres jsonb not null default '[]'::jsonb,       -- [{ fecha: "2027-05-10", pendiente: 8000 }]
+  creado timestamptz not null default now(),
+  updated_at timestamptz not null default now()
+);
+
 -- ---------- Seguridad: cada persona solo ve y cambia lo suyo ----------
 do $$
 declare
   t text;
 begin
-  foreach t in array array['partidas', 'objetivos', 'movimientos', 'meses', 'simulaciones', 'ajustes', 'vehiculos', 'repostajes', 'mantenimientos', 'recordatorios'] loop
+  foreach t in array array['partidas', 'objetivos', 'movimientos', 'meses', 'simulaciones', 'ajustes', 'vehiculos', 'repostajes', 'mantenimientos', 'recordatorios', 'prestamos'] loop
     execute format('alter table public.%I enable row level security', t);
     execute format('grant select, insert, update, delete on table public.%I to authenticated', t);
     -- Solo se crea la regla si la tabla no tenía ninguna (la versión anterior ya trae las suyas)
